@@ -61,6 +61,7 @@ type
     AllowInsert: Boolean;
     CenterHeaders: Boolean;
     Modified: Boolean;
+    ReadOnly: Boolean;      // True: cells can be viewed and copied, not edited
   end;
 
 implementation
@@ -212,14 +213,15 @@ procedure TGridEditFrame.PopupMenuPopup(Sender: TObject);
 //-----------------------------------------------------------------------------
 begin
   // Hide the Insert/Delete options if insertion is not allowed
-  MnuInsert.Visible := AllowInsert;
-  N1.Visible := AllowInsert;
-  MnuInsertRow.Visible := AllowInsert;
-  MnuDeleteRow.Visible := AllowInsert;
+  MnuInsert.Visible := AllowInsert and not ReadOnly;
+  N1.Visible := AllowInsert and not ReadOnly;
+  MnuInsertRow.Visible := AllowInsert and not ReadOnly;
+  MnuDeleteRow.Visible := AllowInsert and not ReadOnly;
 
   // Disable Pasting/Inserting if no text is on the clipboard
-  MnuPaste.Enabled := Clipboard.HasFormat(CF_TEXT);
+  MnuPaste.Enabled := Clipboard.HasFormat(CF_TEXT) and not ReadOnly;
   MnuInsert.Enabled := MnuPaste.Enabled;
+  MnuCut.Enabled := not ReadOnly;
 end;
 
 procedure TGridEditFrame.MenuItemClick(Sender: TObject);
@@ -229,6 +231,10 @@ procedure TGridEditFrame.MenuItemClick(Sender: TObject);
 begin
   with Sender as TMenuItem do
   begin
+    // Safeguard: block anything but Copy here too, in case a menu item is
+    // ever triggered without the popup (e.g. a shortcut added later)
+    if ReadOnly and (Tag <> MNU_COPY) then Exit;
+
     case Tag of
 
     MNU_CUT:
@@ -261,6 +267,8 @@ procedure TGridEditFrame.ShowEditor(Key: Char);
 // Makes the EditBox control visible and initializes its contents.
 //-----------------------------------------------------------------------------
 begin
+  if ReadOnly then Exit;
+
   // When Enter key pressed, load the Grid cell's text into the EditBox
   // control and do not move to new cell once editing is done
   if (Key = #13) then with Grid do

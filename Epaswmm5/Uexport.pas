@@ -2099,124 +2099,6 @@ begin
     end;
 end;
 
-procedure ExportIntermitCurves(S: TStringlist);
-//-----------------------------------------------------------------------------
-var
-  I, M : Integer;
-  N    : TNode;
-  Line    : String;
-  JuncID     : String;
-  RatingCurveID  : String;
-  ControlCurveID : String;
-  HasIntermitStor: Boolean;
-  isIntermittent: String;
-begin
-  // Check if there are any intermittent storage objects
-  HasIntermitStor := CheckIntermitJunction();
-  // Only write if there is at least one intermittent junction node
-  if not HasIntermitStor then  exit;
-
-  if CurvesHeaderWrittern then M := 1 else M := 0;
-  
-  with Project.Lists[JUNCTION] do
-    for I := 0 to Count-1 do
-      begin
-        N := TNode(Objects[I]);
-        // Skip junctions with no intermittent storage
-        isIntermittent := N.Data[JUNCTION_INTERMITTENT_TOGGLE_INDEX];
-        if isIntermittent = 'NO' then continue;
-
-        EnsureCurvesHeader(S);
-        if M = 0 then M:= 1 else S.Add(';');
-
-
-        JuncID    := String(N.ID);
-        UIntermitDisplay.BuildIntermitCurveIDs(JuncID, RatingCurveID, ControlCurveID);
-
-        Line := Format('%-16s', [RatingCurveID]) + Tab +
-                Format('%-10s', ['Rating']) + Tab +
-                Format('%-10s', ['0']) + Tab +
-                Format('%-10s', ['0']);
-        S.Add(Line);
-
-        Line := Format('%-16s', [RatingCurveID]) + Tab + '          ' + Tab +
-                Format('%-10s', ['0.01']) + Tab +
-                Format('%-10s', [N.Data[JUNCTION_CONSUMPTION_BASE_RATE]]);
-        S.Add(Line);
-      end;
-end;
-
-procedure ExportControlCurves(S: TStringList);
-//-----------------------------------------------------------------------------
-// Writes a synthetic float-valve throttilng [CURVES] entry (type CONTROL)
-// for each intermittent demand node, mapping tank depth -< outlet Setting
-//-----------------------------------------------------------------------------
-const
-  NSTEPS = 25;
-var
-  I, K              : Integer;
-  M                 : Integer;
-  N                 : TNode;
-  Line              : String;
-  JuncID            : String;
-  CurveID           : String;
-  RatingCurveID     : String;
-  HasIntermitStor   : Boolean;
-  HTank             : Single;
-  HFloat            : Single;
-  X, Y, DX          : Extended;
-begin
-  HasIntermitStor := CheckIntermitJunction();
-  if not HasIntermitStor then exit;
-
-  if CurvesHeaderWrittern then M := 1 else M := 0;
-  
-  with Project.Lists[JUNCTION] do
-    for I := 0 to count-1 do
-    begin
-      N := TNode(Objects[I]);
-
-      if not SameText(Trim(N.Data[JUNCTION_INTERMITTENT_TOGGLE_INDEX]), 'YES') then
-        continue;
-
-      HTank := 0;
-      Uutils.GetSingle(N.Data[JUNCTION_INTERMIT_STOR_HT_INDEX], HTank);
-
-      HFloat := UIntermitDisplay.DEFAULT_FLOAT_VALVE_HT;
-      Uutils.GetSingle(N.Data[JUNCTION_INTERMIT_FLOAT_VALVE_HT_INDEX], HFloat);
-
-      // skip junctions without a valid tank height above the float valve
-      if HTank <= HFloat then continue;
-
-      JuncID := String(N.ID);
-      UIntermitDisplay.BuildIntermitCurveIDs(JuncID, RatingCurveID, CurveID);
-
-      EnsureCurvesHeader(S);
-      if M = 0 then M := 1 else S.Add(';');
-
-      DX := (HTank - HFloat) / NSTEPS;
-
-      for K := 0 to NSTEPS do
-      begin
-        X := HFloat + K * DX;
-        if K = NSTEPS then X := HTank;  // avoid float drift on last point
-
-        Y := Sqr(Tanh(5 * (HTank - x) / (HTank - HFloat)));
-
-        if K = 0 then
-          Line := Format('%-16s', [CurveID]) + Tab +
-                  Format('%-16s', ['CONTROL']) + Tab + 
-                  Format('%-10s', [Format('%.4g', [X])]) + Tab + 
-                  Format('%-10s', [Format('%.4g', [Y])])
-        else
-          Line := Format('%-16s', [CurveID]) + Tab + '          ' + Tab +
-                  Format('%-10s', [Format('%.4g', [X])]) + Tab + 
-                  Format('%-10s', [Format('%.4g', [Y])]);
-        S.Add(Line);
-      end;
-    end;
-end;
-
 function BuildFloatValveControlRule(Nodes: TStringList): TStringList;
 var
   I: Integer;
@@ -2278,16 +2160,10 @@ begin
       for J := 0 to Count-1 do
       begin
         Name := Strings[J];
-
-        // Skip curves with reserved generated names - these are regenerated
-        // fresh from junction data by ExportIntermitCurves / ExportControlCurves
-        if UIntermitDisplay.IsIntermitCurveID(Name) then continue;
-        
         aCurve := TCurve(Objects[J]);
 
         EnsureCurvesHeader(S);
         if M = 0 then M := 1 else S.Add(';');
-        
         ExportComment(S, aCurve.Comment);
         N := MinIntValue([aCurve.Xdata.Count, aCurve.Ydata.Count]);
         if N > 0 then
@@ -2845,8 +2721,6 @@ begin
   ExportDWflows(S);
   ExportHydrographs(S);
   ExportIIflows(S);
-  ExportControlCurves(S);
-  ExportIntermitCurves(S);
   ExportCurves(S);
   ExportTimeseries(S);
   ExportPatterns(S);

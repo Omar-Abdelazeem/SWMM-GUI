@@ -43,7 +43,7 @@ procedure SyncIntermitObjects;
 implementation
 
 uses
-  StrUtils;
+  StrUtils, Ubrowser;
 
 // ---------------------------------------------------------------------------
 // ID builder
@@ -80,8 +80,8 @@ end;
 // ---------------------------------------------------------------------------
 // Builds the names of the two synthetic curves associated with a demand
 // junction: the consumption outlet's rating curve and the withdrawal
-// outlet's float-valve control curve. Used by Uexport.ExportIntermitCurves,
-// Uexport.ExportControlCurves and the float-valve control rule.
+// outlet's float-valve control curve. Used by SyncJunctionCurves (which
+// creates the curves) and the float-valve control rule in Uexport.
 // ---------------------------------------------------------------------------
 procedure BuildIntermitCurveIDs(const JuncID: String;
   out RatingCurveID, ControlCurveID: String);
@@ -548,6 +548,97 @@ begin
 end;
 
 // ---------------------------------------------------------------------------
+// Finds the curve of type ObjType with the given ID, or creates an empty one.
+// ---------------------------------------------------------------------------
+function FindOrCreateCurve(const ObjType: Integer; const ID: String): TCurve;
+var
+  Idx: Integer;
+begin
+  Idx := Project.Lists[ObjType].IndexOf(ID);
+  if Idx >= 0 then
+  begin
+    Result := TCurve(Project.Lists[ObjType].Objects[Idx]);
+    Exit;
+  end;
+  Result := TCurve.Create;
+  Project.Lists[ObjType].AddObject(ID, Result);
+  Project.HasItems[ObjType] := True;
+end;
+
+// ---------------------------------------------------------------------------
+// Creates or updates the two generated curves of a qualifying junction and
+// records their IDs in WantedCurves:
+//  - the consumption outlet's rating curve: (0, 0) and
+//    (0.01, Base Consumption Rate);
+//  - the float-valve control curve, which ramps the withdrawal outlet's
+//    setting from ~1 down to 0 as the tank fills from the float valve
+//    height to the tank height (only if the tank is taller than the valve).
+// The curves are shown read-only in the Curve Editor (Uedit.EditCurve).
+// ---------------------------------------------------------------------------
+procedure SyncJunctionCurves(N: TNode; WantedCurves: TStringList);
+const
+  NSTEPS = 25;
+var
+  JuncID, RatingCurveID, ControlCurveID, Note: String;
+  C            : TCurve;
+  HTank, HFloat: Single;
+  K            : Integer;
+  X, Y, DX     : Extended;
+begin
+  JuncID := String(N.ID);
+  BuildIntermitCurveIDs(JuncID, RatingCurveID, ControlCurveID);
+  Note := 'Generated from junction ' + JuncID + ' (Intermittent Supply)';
+
+  // --- Consumption outlet rating curve ---
+  C := FindOrCreateCurve(RATINGCURVE, RatingCurveID);
+  C.Comment   := Note;
+  C.CurveType := 'Rating';
+  C.CurveCode := 0;
+  C.Xdata.Clear;
+  C.Ydata.Clear;
+  C.Xdata.Add('0');     C.Ydata.Add('0');
+  C.Xdata.Add('0.01');  C.Ydata.Add(Trim(N.Data[JUNCTION_CONSUMPTION_BASE_RATE]));
+  WantedCurves.Add(RatingCurveID);
+
+  // --- Float-valve control curve ---
+  HTank := 0;
+  Uutils.GetSingle(N.Data[JUNCTION_INTERMIT_STOR_HT_INDEX], HTank);
+  HFloat := DEFAULT_FLOAT_VALVE_HT;
+  Uutils.GetSingle(N.Data[JUNCTION_INTERMIT_FLOAT_VALVE_HT_INDEX], HFloat);
+  if HTank <= HFloat then Exit;   // no room to throttle - no curve or rule
+
+  C := FindOrCreateCurve(CONTROLCURVE, ControlCurveID);
+  C.Comment   := Note;
+  C.CurveType := 'Control';
+  C.CurveCode := 0;
+  C.Xdata.Clear;
+  C.Ydata.Clear;
+  DX := (HTank - HFloat) / NSTEPS;
+  for K := 0 to NSTEPS do
+  begin
+    X := HFloat + K * DX;
+    if K = NSTEPS then X := HTank;   // avoid float drift on last point
+    Y := Sqr(Tanh(5 * (HTank - X) / (HTank - HFloat)));
+    C.Xdata.Add(Format('%.4g', [X]));
+    C.Ydata.Add(Format('%.4g', [Y]));
+  end;
+  WantedCurves.Add(ControlCurveID);
+end;
+
+// ---------------------------------------------------------------------------
+// Removes any generated curve of type ObjType whose ID is not in Wanted.
+// ---------------------------------------------------------------------------
+procedure PruneCurves(const ObjType: Integer; Wanted: TStringList);
+var
+  I: Integer;
+begin
+  for I := Project.Lists[ObjType].Count - 1 downto 0 do
+    if IsIntermitCurveID(Project.Lists[ObjType].Strings[I]) and
+       (Wanted.IndexOf(Project.Lists[ObjType].Strings[I]) < 0) then
+      Project.DeleteItemOnly(ObjType, I);
+end;
+
+// ---------------------------------------------------------------------------
 // Removes any synthetic (auto-generated) object of type ObjType whose ID is
 // not in the Wanted list - i.e., objects left over from a junction that was
 // deleted, renamed, or had its intermittent settings turned off.
@@ -580,7 +671,7 @@ end;
 // ---------------------------------------------------------------------------
 procedure SyncIntermitObjects;
 var
-  WantedStorage, WantedOutfall, WantedOutlet: TStringList;
+  WantedStorage, WantedOutfall, WantedOutlet, WantedCurves: TStringList;
   Spacing: Extended;
   I: Integer;
   N: TNode;
@@ -593,23 +684,37 @@ begin
   WantedStorage := TStringList.Create;
   WantedOutfall := TStringList.Create;
   WantedOutlet  := TStringList.Create;
+  WantedCurves  := TStringList.Create;
   try
     with Project.Lists[JUNCTION] do
       for I := 0 to Count - 1 do
       begin
         N := TNode(Objects[I]);
         if JunctionIsIntermittent(N) then
+        begin
           SyncOneJunction(N, Spacing, WantedStorage, WantedOutfall, WantedOutlet);
+          SyncJunctionCurves(N, WantedCurves);
+        end;
       end;
 
     // Prune outlet links before their end nodes
     PruneSynthetic(OUTLET,  WantedOutlet);
     PruneSynthetic(STORAGE, WantedStorage);
     PruneSynthetic(OUTFALL, WantedOutfall);
+    PruneCurves(RATINGCURVE,  WantedCurves);
+    PruneCurves(CONTROLCURVE, WantedCurves);
+
+    // The Browser's item list only re-reads its count in BrowserUpdate, so
+    // refresh it if it is showing curves that may have just been added or
+    // removed (otherwise a stale row could point past the end of the list).
+    if Project.IsCurve(Uglobals.CurrentList) then
+      Ubrowser.BrowserUpdate(Uglobals.CurrentList,
+        Project.CurrentItem[Uglobals.CurrentList]);
   finally
     WantedStorage.Free;
     WantedOutfall.Free;
     WantedOutlet.Free;
+    WantedCurves.Free;
   end;
 end;
 

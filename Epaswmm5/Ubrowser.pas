@@ -252,7 +252,10 @@ begin
   // not independently deletable - they are rebuilt from the junction's
   // properties every time the project is exported.
   if UIntermitDisplay.IsIntermitGeneratedID(
-       Project.Lists[Uglobals.CurrentList].Strings[I]) then
+       Project.Lists[Uglobals.CurrentList].Strings[I])
+  or ( Project.IsCurve(Uglobals.CurrentList) and
+       UIntermitDisplay.IsIntermitCurveID(
+         Project.Lists[Uglobals.CurrentList].Strings[I]) ) then
   begin
     Uutils.MsgDlg(TXT_CANT_DELETE_INTERMIT_OBJECT, mtInformation, [mbOK], MainForm);
     Exit;

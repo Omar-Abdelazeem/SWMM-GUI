@@ -1597,6 +1597,11 @@ begin
   with CurveDataForm do
   try
     SetData(ObjType, Index, OldName, C);
+
+    // Curves generated from an intermittent junction are view-only
+    if (Index >= 0) and UIntermitDisplay.IsIntermitCurveID(OldName) then
+      SetReadOnly;
+
     if ShowModal = mrOK then
     begin
       GetData(NewName, C);

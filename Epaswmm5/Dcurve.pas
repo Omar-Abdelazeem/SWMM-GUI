@@ -57,6 +57,7 @@ type
     procedure SetData(const Ctype: Integer; const Cindex: Integer;
               const S: String; aCurve: TCurve);
     procedure GetData(var S: String; aCurve: TCurve);
+    procedure SetReadOnly;
   end;
 
 //var
@@ -67,7 +68,7 @@ implementation
 {$R *.DFM}
 
 uses
-  Dprevplot, Fmain, Uedit;
+  Dprevplot, Fmain, Uedit, UIntermitDisplay;
 
 const
   MAXITEMS = 100;
@@ -110,6 +111,9 @@ const
 
   MSG_NO_ID        = 'No curve name supplied.';
   MSG_DUPLICATE_ID = 'Curve name already in use.';
+  MSG_RESERVED_ID  = 'Curve names starting with _DEMAND_ or _CTRL_ are ' +
+                     'reserved for curves generated from intermittent ' +
+                     'supply junctions.';
   MSG_OUT_OF_ORDER = ' values are not in ascending order. Accept data anyway?';
   TXT_CURVE_EDITOR = ' Curve Editor';
   TXT_OPEN_CURVE_TITLE = 'Open a Curve';
@@ -234,6 +238,33 @@ begin
   Modified := False;
 end;
 
+procedure TCurveDataForm.SetReadOnly;
+//-----------------------------------------------------------------------------
+// Makes the form view-only, for a curve generated from an intermittent
+// junction (its Description says which one). Call after SetData. The data
+// can still be plotted (View) and saved to a file (Save); the form closes
+// with mrCancel, so nothing is written back to the curve.
+//-----------------------------------------------------------------------------
+begin
+  Caption := Caption + ' (read-only)';
+  CurveName.ReadOnly := True;
+  CurveName.Color := clBtnFace;
+  Comment.ReadOnly := True;
+  Comment.Color := clBtnFace;
+  Comment.Hint := Comment.Text;          // full text if it doesn't fit
+  Comment.ShowHint := True;
+  EditBtn.Enabled := False;
+  CurveTypeCombo.Enabled := False;
+  BtnLoad.Enabled := False;
+  GridEdit.ReadOnly := True;
+  GridEdit.Grid.Color := clBtnFace;
+  BtnOK.Visible := False;
+  BtnCancel.Caption := 'Close';
+  BtnCancel.Default := True;
+  BtnCancel.Cancel := True;     // Esc closes (only here: in edit mode Esc
+                                // must cancel an in-cell edit instead)
+end;
+
 procedure TCurveDataForm.GetData(var S: String; aCurve: TCurve);
 //-----------------------------------------------------------------------------
 // Unloads data from the form to the curve being edited.
@@ -331,6 +362,16 @@ begin
   if Length(S) = 0 then
   begin
     Uutils.MsgDlg(MSG_NO_ID, mtError, [mbOK]);
+    CurveName.SetFocus;
+    Result := False;
+    Exit;
+  end;
+
+  // Reject names reserved for generated intermittent-supply curves (the
+  // next sync would delete such a curve)
+  if UIntermitDisplay.IsIntermitCurveID(S) then
+  begin
+    Uutils.MsgDlg(MSG_RESERVED_ID, mtError, [mbOK]);
     CurveName.SetFocus;
     Result := False;
     Exit;

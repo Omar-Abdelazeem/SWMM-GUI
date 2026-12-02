@@ -245,8 +245,8 @@ the generated nodes, outlets and curves back in as independent,
 user-editable objects when a saved project is reopened (see next section).
 Generated control rules are removed right after the file is read
 (`UIntermitDisplay.RemoveImportedIntermitItems`), so they never appear in the
-Control Rules editor. The exporter strips only these reserved names, so user
-curves and rules with similar names (e.g. `ControlPumpCurve`) are kept.
+Control Rules editor. Only these reserved names are treated as generated, so
+user curves and rules with similar names (e.g. `ControlPumpCurve`) are kept.
 
 **Design note:** v0.4.0-alpha and earlier named the float-valve curve
 `Control<JuncID>Curve` (shortened to `Control` + the first 6 characters of the
@@ -261,8 +261,9 @@ with the new names on the next save. User rules and curves that merely share
 those old names are kept.
 
 The reserved prefixes (`_DEMAND_`, `_CTRL_`, `RULE _IS_`) should not be used
-for user-created curves or rules: items with those names are treated as
-generated and are not saved.
+for user-created curves or rules. The Curve Editor refuses a curve name with
+a reserved prefix; a user rule named `_IS_...` is treated as generated and is
+not saved.
 
 ---
 
@@ -315,7 +316,10 @@ procedure UIntermitDisplay.SyncIntermitObjects;
 
 For every junction that is currently "live" (see §8.3), it creates-or-updates
 the storage tank, both outfalls, and all three outlets, populating their
-`Data[]` fields exactly as described in §4, and gives them real map
+`Data[]` fields exactly as described in §4, plus the consumption rating curve
+and float-valve control curve (`SyncJunctionCurves`, added to
+`Project.Lists[RATINGCURVE/CONTROLCURVE]` and written by the normal
+`ExportCurves`), and gives them real map
 coordinates (a small offset from the junction, auto-scaled to the project's
 extent — see §8.4). It also removes any previously generated objects that no
 longer apply (junction deleted, renamed, or no longer intermittent).
@@ -365,7 +369,7 @@ longer generating the rating curve or control rule it depends on — producing
 an outlet that references an undefined curve.
 
 This is now expressed as one predicate, used by `SyncIntermitObjects` to
-decide which junctions get a generated network. (The curve and control-rule
+decide which junctions get a generated network and curves. (The control-rule
 writers in `Uexport.pas` still apply their own, slightly different checks;
 aligning them is a follow-up.)
 
@@ -392,9 +396,16 @@ runs. To make that clear instead of surprising, two guards were added:
   `UIntermitDisplay.IsIntermitGeneratedID`, so a generated object's properties
   can still be inspected but never edited (including its name and
   coordinates).
+- **Curve Editor**: the generated curves are listed under Curves ▸ Rating
+  Curves / Control Curves like any other curve. `Uedit.EditCurve` opens them
+  with `TCurveDataForm.SetReadOnly`: the title says *(read-only)*, the name,
+  description and data grid (`TGridEditFrame.ReadOnly`) can't be edited, Load
+  is disabled and OK is replaced by Close; View (plot) and Save still work.
+  The description reads "Generated from junction <J> (Intermittent Supply)".
 - **Deletion**: `Ubrowser.BrowserDeleteObject` (the single routine behind both
   the Browser's Delete button and the map's Delete key) now checks the same
-  predicate first and, if the selected object is generated, shows an
+  predicate (and `IsIntermitCurveID` for curves) first and, if the selected
+  object is generated, shows an
   explanatory message and refuses to delete it — pointing the user back to
   the junction's "Intermittent Demand Node" toggle / tank size instead.
 
@@ -454,8 +465,9 @@ while just browsing the network.
 | `Fproped.pas` | Enables/disables the intermittent fields in the property grid based on the toggle; opens the Time Series editor from the Consumption Pattern field and refreshes its list. |
 | `Uedit.pas` | Fills the Consumption Pattern drop-down with the project's time series when a junction is selected. |
 | `Uupdate.pas` | Updates junction Consumption Patterns when a time series is renamed. |
+| `Dcurve.pas` / `GridEdit.pas` | `SetReadOnly` / `ReadOnly`: view-only Curve Editor for the generated curves; the editor rejects reserved `_DEMAND_` / `_CTRL_` names for user curves. |
 | `UIntermitDisplay.pas` | Canonical ID builders and reserved name prefixes for generated objects, curves and rules; qualifying predicate; `SyncIntermitObjects` (object materialization/pruning); `RemoveImportedIntermitItems` (drops generated and legacy curves/rules after a file is read). |
-| `Uexport.pas` | Writes the `.inp` file; calls `SyncIntermitObjects`; builds the consumption rating curve, float-valve control curve, and control rules; persists the custom round-trip `[INTERMIT_STORAGE]` section. |
+| `Uexport.pas` | Writes the `.inp` file; calls `SyncIntermitObjects` (which now also builds the consumption rating and float-valve control curves, written by the normal `ExportCurves`); builds the control rules; persists the custom round-trip `[INTERMIT_STORAGE]` section. |
 | `Uimport.pas` | Skips re-reading generated objects and curves by name prefix; calls `RemoveImportedIntermitItems` after reading; reads back the custom `[INTERMIT_STORAGE]` section into the junction's properties. |
 | `Umap.pas` | Draws the generated objects like any other node/link; hides them when the View option is off; retired `DrawIntermitStorOverlay`. |
 | `Fmain.pas` | Hooks `SyncIntermitObjects` into project-open and the **View ▸ Intermittent Nodes** toggle. |
@@ -499,9 +511,14 @@ while just browsing the network.
   renaming a *real* object to collide with a reserved ID prefix, or using
   "Convert Object Type" on a generated object, are not specifically guarded
   against.
-- The generated curves and control rules are written as text at export
-  time and are not shown anywhere in the GUI; they can only be seen in the
-  saved `.inp` file. A read-only view of them is planned.
+- The generated control rules are written as text at export time and are
+  not shown anywhere in the GUI; they can only be seen in the saved `.inp`
+  file. A read-only view of them is planned.
+- Like the generated nodes, the generated curves are only rebuilt when
+  `SyncIntermitObjects` runs (on open, save/run, or toggling the View
+  option), so after editing a junction the curve editor shows the old values
+  until then. The generated rating curves also appear in the Curve drop-down
+  of user-created outlets.
 - Projects saved by v0.4.0-alpha or earlier with a blank Consumption Pattern
   load with shifted values: the pattern takes the old Leakage Coefficient,
   the Leakage Coefficient takes the old Leakage Exponent, the Leakage Exponent
