@@ -2145,7 +2145,7 @@ begin
 
         Line := Format('%-16s', [RatingCurveID]) + Tab + '          ' + Tab +
                 Format('%-10s', ['0.01']) + Tab +
-                Format('%-10s', [N.Data[JUNCTION_INTERMIT_WITHDRAWAL_DESIRED_RATE_INDEX]]);
+                Format('%-10s', [N.Data[JUNCTION_CONSUMPTION_BASE_RATE]]);
         S.Add(Line);
       end;
 end;
