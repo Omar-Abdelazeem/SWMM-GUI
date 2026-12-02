@@ -24,6 +24,11 @@ const
   MSG_GENERATED_NAME =
     ' is generated for Intermittent Supply and cannot be used here.';
 
+  // Shown (after the name) when the user renames a node or link with one of
+  // the generated-object prefixes.
+  MSG_RESERVED_NAME =
+    ' starts with a prefix reserved for generated Intermittent Supply objects.';
+
 procedure BuildIntermitIDs(const JuncID: String;
   out StorageID, OutfallID, LkOutfallID, WOutletID, LOutletID, COutletID: String);
 
@@ -42,6 +47,7 @@ procedure RemoveImportedIntermitItems;
 function JunctionHasIntermitStorage(N: TNode): Boolean;
 function JunctionIsIntermittent(N: TNode): Boolean;
 function IsIntermitGeneratedID(const ID: String): Boolean;
+function IsReservedObjectID(const ID: String): Boolean;
 function UserItemNames(const ObjType: Integer): String;
 
 procedure SyncIntermitObjects;
@@ -272,15 +278,33 @@ end;
 // Returns True if ID matches one of the synthetic object naming prefixes
 // used for the intermittent-supply sub-network.
 // ---------------------------------------------------------------------------
+const
+  GENERATED_PREFIXES: array[0..5] of String =
+    ('_IS_ST_', '_Outfall_', '_L_Outfall_', 'W_OUTLET_', '_L_OUTLET_',
+     '_C_OUTLET_');
+
 function IsIntermitGeneratedID(const ID: String): Boolean;
+var
+  Prefix: String;
 begin
-  Result :=
-    (Pos('_IS_ST_',     ID) = 1) or
-    (Pos('_Outfall_',   ID) = 1) or
-    (Pos('_L_Outfall_', ID) = 1) or
-    (Pos('W_OUTLET_',   ID) = 1) or
-    (Pos('_L_OUTLET_',  ID) = 1) or
-    (Pos('_C_OUTLET_',  ID) = 1);
+  Result := False;
+  for Prefix in GENERATED_PREFIXES do
+    if Pos(Prefix, ID) = 1 then Exit(True);
+end;
+
+// ---------------------------------------------------------------------------
+// True if ID starts with a generated-object prefix in any letter case.
+// Used to stop the user naming their own node or link this way: IDs are
+// matched without regard to case, so '_is_st_J1' would clash with the
+// generated '_IS_ST_J1'.
+// ---------------------------------------------------------------------------
+function IsReservedObjectID(const ID: String): Boolean;
+var
+  Prefix: String;
+begin
+  Result := False;
+  for Prefix in GENERATED_PREFIXES do
+    if StartsText(Prefix, ID) then Exit(True);
 end;
 
 // ---------------------------------------------------------------------------

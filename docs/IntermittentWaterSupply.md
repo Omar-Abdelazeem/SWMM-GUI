@@ -273,10 +273,16 @@ together with the `Control…Curve` that removed rule used. They are rebuilt
 with the new names on the next save. User rules and curves that merely share
 those old names are kept.
 
-The reserved prefixes (`_DEMAND_`, `_CTRL_`, `RULE _IS_`) should not be used
-for user-created curves or rules. The Curve Editor refuses a curve name with
-a reserved prefix; a user rule named `_IS_...` is treated as generated and is
-not saved.
+The reserved prefixes cannot be used for the user's own objects. The
+Property Editor refuses a node or link name that starts with one of the
+object prefixes above, in any letter case (the GUI matches IDs without
+regard to case), with
+*"<name> starts with a prefix reserved for generated Intermittent Supply
+objects."* (`UIntermitDisplay.IsReservedObjectID`). Without this, the sync
+would treat the renamed object as generated and remove it on the next save.
+The Curve Editor refuses a curve name with a reserved prefix (`_DEMAND_`,
+`_CTRL_`). A user rule named `_IS_...` is treated as generated and is not
+saved.
 
 ---
 
@@ -472,11 +478,13 @@ would simply be overwritten (or recreated) the next time they are synced
   / `EndLinking`). Read-only uses such as graphs, profiles, tables, reports
   and Find still include generated objects, so tank levels and flows can be
   viewed.
-
-(Renaming a *real*, user-created object to collide with one of the reserved
-ID prefixes, or using "Convert Object Type" on a generated object, are not
-specifically guarded against - low-probability edge cases left for a
-follow-up if they turn out to matter in practice.)
+- **Map right-click menu**: for a generated node or link,
+  `TMapForm.PopupMenu1Popup` hides Convert To and Reverse and disables Paste.
+  Converting one would leave a stray object with a reserved name next to the
+  rebuilt one (a duplicate ID that stops the run), and pasted properties or a
+  reversed direction would be overwritten by the next sync anyway.
+- **Reserved names**: the user's own nodes and links can't be renamed with a
+  generated-object prefix (§7).
 
 ### 8.5 Placement of the generated objects
 
@@ -574,7 +582,7 @@ while just browsing the network.
 | `UIntermitDisplay.pas` | Canonical ID builders and reserved name prefixes for generated objects, curves and rules; qualifying predicate; `SyncIntermitObjects` (object materialization/pruning, map layout via `LocalSpacing` / `OpenDirection`); `SyncIntermitJunction` and the `RefreshIntermitAfter...` helpers (live update after edits); `RemoveImportedIntermitItems` (drops generated and legacy curves/rules after a file is read). |
 | `Uexport.pas` | Writes the `.inp` file; calls `SyncIntermitObjects` (which now also builds the consumption rating and float-valve control curves, written by the normal `ExportCurves`, and the generated control rules, written after the user's rules by `ExportControls`); persists the custom round-trip `[INTERMIT_STORAGE]` section. |
 | `Uimport.pas` | Skips re-reading generated objects and curves by name prefix; calls `RemoveImportedIntermitItems` after reading; reads back the custom `[INTERMIT_STORAGE]` section into the junction's properties. |
-| `Uedit.pas` / `Fproped.pas` / `Dinlet.pas` / `Dlid.pas` / `Uvalidate.pas` / `Uupdate.pas` / `Fmap.pas` | Keep generated objects and curves out of the user's own objects (§8.4): curve drop-downs use `UIntermitDisplay.UserItemNames`; typed generated names and map links to generated nodes are refused. |
+| `Uedit.pas` / `Fproped.pas` / `Dinlet.pas` / `Dlid.pas` / `Uvalidate.pas` / `Uupdate.pas` / `Fmap.pas` | Keep generated objects and curves out of the user's own objects (§8.4): curve drop-downs use `UIntermitDisplay.UserItemNames`; typed generated names and map links to generated nodes are refused; `Uvalidate` refuses renaming a node or link with a reserved prefix (`IsReservedObjectID`); `Fmap` hides Convert To, Reverse and Paste for generated objects. |
 | `Umap.pas` / `Fmap.pas` | Draws the generated objects like any other node/link; hides them when the View option is off (and `Fmap` then ignores them for hover, click and highlight); retired `DrawIntermitStorOverlay`. |
 | `Fmain.pas` | Hooks `SyncIntermitObjects` into project-open and the **View ▸ Intermittent Nodes** toggle. |
 | `Uvalidate.pas` / `Fmap.pas` / `Ubrowser.pas` / `Dgrpdel.pas` | Live update after a junction is edited, dragged, renamed or deleted (§8.2); `Ubrowser` also refuses to delete generated objects and curves. |
@@ -622,10 +630,6 @@ while just browsing the network.
   priority / not required for a first version) is still not implemented:
   today, a junction with the toggle on but all three tank fields at `0`
   generates no network at all.
-- Generated objects are protected from editing (§8.4) and deletion, but
-  renaming a *real* object to collide with a reserved ID prefix, or using
-  "Convert Object Type" on a generated object, are not specifically guarded
-  against.
 - Projects saved by v0.4.0-alpha or earlier with a blank Consumption Pattern
   load with shifted values: the pattern takes the old Leakage Coefficient,
   the Leakage Coefficient takes the old Leakage Exponent, the Leakage Exponent

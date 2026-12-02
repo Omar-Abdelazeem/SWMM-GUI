@@ -3044,6 +3044,18 @@ begin
     end;
   end
   else PopupConvert.Visible := False;
+
+  // A generated intermittent-supply object is rebuilt from its junction,
+  // so it can't be converted, reversed or have properties pasted onto it
+  I := Project.CurrentItem[CurrentList];
+  if (Project.IsNode(CurrentList) or Project.IsLink(CurrentList))
+  and (I >= 0) and (I < Project.Lists[CurrentList].Count)
+  and UIntermitDisplay.IsIntermitGeneratedID(Project.GetID(CurrentList, I)) then
+  begin
+    PopupConvert.Visible := False;
+    PopupReverse.Visible := False;
+    PopupPaste.Enabled := False;
+  end;
   HiliteOff;
 end;
 

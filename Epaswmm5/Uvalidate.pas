@@ -315,8 +315,16 @@ begin
     else        Last := -1;
   end;
 
+  // For ID name, refuse a prefix reserved for generated intermittent-supply
+  // objects (the sync would treat the object as generated and remove it)
+  if (I = ID_INDEX) and UIntermitDisplay.IsReservedObjectID(Trim(S)) then
+  begin
+    ErrMsg := Trim(S) + UIntermitDisplay.MSG_RESERVED_NAME;
+    Result := False;
+  end
+
   // For ID name, make sure its not a duplicate
-  if (I = ID_INDEX) then
+  else if (I = ID_INDEX) then
   begin
     Result := not Project.DupID(S, EditorObject, EditorIndex);
     if   Result = True
@@ -392,8 +400,16 @@ begin
   end;
   Result := True;
 
+  // For ID name, refuse a prefix reserved for generated intermittent-supply
+  // objects (the sync would treat the object as generated and remove it)
+  if (I = ID_INDEX) and UIntermitDisplay.IsReservedObjectID(Trim(S)) then
+  begin
+    ErrMsg := Trim(S) + UIntermitDisplay.MSG_RESERVED_NAME;
+    Result := False;
+  end
+
   // For ID name, make sure its not a duplicate
-  if (I = ID_INDEX) then
+  else if (I = ID_INDEX) then
   begin
     Result := not Project.DupID(S, EditorObject, EditorIndex);
     if   Result = True
