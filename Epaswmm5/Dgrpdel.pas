@@ -179,6 +179,10 @@ begin
       // Must delete nodes from highest to lowest list index
       for J := Project.Lists[I].Count-1 downto 0 do
       begin
+        // Generated intermittent-supply nodes are rebuilt from their
+        // junction and can't be deleted directly (as in the Browser)
+        if UIntermitDisplay.IsIntermitGeneratedID(Project.Lists[I].Strings[J])
+        then continue;
         N := Project.GetNode(I, J);
         P := MapForm.Map.GetNodePoint(N);
         if (PtInRegion(theRegion, P.X, P.Y)) then

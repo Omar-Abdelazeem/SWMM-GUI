@@ -240,6 +240,7 @@ type
     OldTickCount: DWORD;          //Used to measure a small time delay
 
     procedure AddVertex;
+    function  IsHiddenIntermitObject(const ObjType, Index: Integer): Boolean;
     procedure BeginFencing(X: Integer; Y: Integer);
     function  BeginLinking(const X: Integer; const Y: Integer): Boolean;
     procedure BeginPanning(X: Integer; Y: Integer);
@@ -676,6 +677,9 @@ procedure TMapForm.RedrawMap;
 begin
   UpdateZoomFactor;
   HiliteOff;
+  // Stop editing the vertices of an object that has just been hidden
+  if Vertexing and IsHiddenIntermitObject(HiliteObject, HiliteIndex)
+  then EndVertexing;
   Map.DrawMap;
   Canvas.Draw(0, 0, Map.Bitmap);
   DrawFenceline;
@@ -2072,6 +2076,7 @@ procedure TMapForm.BeginVertexing;
 // Places the map into Vertex Editing mode.
 //-----------------------------------------------------------------------------
 begin
+  if IsHiddenIntermitObject(HiliteObject, HiliteIndex) then Exit;
   if HiliteObject = SUBCATCH then
   begin
     SelectedLink := nil;
@@ -2348,6 +2353,7 @@ begin
     if not Project.IsNode(I) then continue;
     for J := 0 to Project.Lists[I].Count - 1 do
     begin
+      if IsHiddenIntermitObject(I, J) then Continue;
       B := Map.Options.NodeSize;
       try
         N := Project.GetNode(I, J);
@@ -2462,6 +2468,7 @@ begin
     // Check each link of this type
     for J := 0 to Project.Lists[I].Count - 1 do
     begin
+      if IsHiddenIntermitObject(I, J) then Continue;
 
       // Get pixel coords. of link's end points (p1 & p2)
       L := Project.GetLink(I, J);
@@ -2494,6 +2501,20 @@ begin
     end;
   end;
   Result := False;
+end;
+
+
+function TMapForm.IsHiddenIntermitObject(const ObjType, Index: Integer): Boolean;
+//-----------------------------------------------------------------------------
+// True if the object is a generated intermittent-supply node or outlet and
+// View|Intermittent Nodes is off - it is not drawn, so it must not be found
+// under the mouse or highlighted either.
+//-----------------------------------------------------------------------------
+begin
+  Result := (not Uglobals.ShowIntermitStorNodes)
+    and (Project.IsNode(ObjType) or Project.IsLink(ObjType))
+    and (Index >= 0) and (Index < Project.Lists[ObjType].Count)
+    and UIntermitDisplay.IsIntermitGeneratedID(Project.Lists[ObjType].Strings[Index]);
 end;
 
 
@@ -2795,7 +2816,8 @@ begin
   SelectedLink := nil;
   SelectedSubcatch := nil;
   SelectedNode := nil;
-  if HiliteIndex >= 0 then
+  // (a hidden generated object can't be vertex-edited, so leave it unselected)
+  if (HiliteIndex >= 0) and not IsHiddenIntermitObject(HiliteObject, HiliteIndex) then
   begin
     if Project.IsLink(HiliteObject)
     then SelectedLink := Project.GetLink(HiliteObject, HiliteIndex);
@@ -2858,6 +2880,7 @@ begin
   // Check that there is something to highlight
   if (HiliteObject < 0) then Exit;
   if (HiliteIndex < 0) then Exit;
+  if IsHiddenIntermitObject(HiliteObject, HiliteIndex) then Exit;
   Hrect := NORECT;
 
   // Highlighted object is a subcatchment:
