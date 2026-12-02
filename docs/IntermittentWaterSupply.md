@@ -372,9 +372,9 @@ Because these are now ordinary project objects:
   draw them with their real simulation-result colors automatically — no new
   rendering code needed. The old `DrawIntermitStorOverlay` schematic is no
   longer called (kept, unused, for reference).
-- The object browser tree, time-series picker, and results tables — anything
-  that walks `Project.Lists` — can reference them the same way they reference
-  any other node or link.
+- The object browser tree and results tables — anything that walks
+  `Project.Lists` — can display them like any other node or link. The
+  user's own objects cannot reference them (§8.4).
 
 `SyncIntermitObjects` is called:
 
@@ -457,6 +457,21 @@ would simply be overwritten (or recreated) the next time they are synced
   object is generated, shows an
   explanatory message and refuses to delete it — pointing the user back to
   the junction's "Intermittent Demand Node" toggle / tank size instead.
+- **Not offered to the user's own objects**: a generated object is rebuilt,
+  moved or removed whenever its junction changes, so a user object that
+  pointed to one would be left referring to something that may vanish.
+  The curve drop-downs (an outlet's Curve, a Street Inlet's capture curve and
+  an LID drain's control curve) list only the user's curves
+  (`UIntermitDisplay.UserItemNames`). A generated name typed in by hand is
+  refused with *"<name> is generated for Intermittent Supply and cannot be
+  used here."*: in an outlet's Curve or a divider's Diverted Link
+  (`Uvalidate`), a link's Inlet/Outlet Node or a subcatchment's Outlet
+  (`Uupdate.UpdateLinkNode` / `UpdateSubcatchOutlet`), and in the Street
+  Inlet and LID Control dialogs. When View ▸ Intermittent Nodes is on, clicking a generated
+  node with a link tool neither starts nor ends a link (`TMapForm.BeginLinking`
+  / `EndLinking`). Read-only uses such as graphs, profiles, tables, reports
+  and Find still include generated objects, so tank levels and flows can be
+  viewed.
 
 (Renaming a *real*, user-created object to collide with one of the reserved
 ID prefixes, or using "Convert Object Type" on a generated object, are not
@@ -559,6 +574,7 @@ while just browsing the network.
 | `UIntermitDisplay.pas` | Canonical ID builders and reserved name prefixes for generated objects, curves and rules; qualifying predicate; `SyncIntermitObjects` (object materialization/pruning, map layout via `LocalSpacing` / `OpenDirection`); `SyncIntermitJunction` and the `RefreshIntermitAfter...` helpers (live update after edits); `RemoveImportedIntermitItems` (drops generated and legacy curves/rules after a file is read). |
 | `Uexport.pas` | Writes the `.inp` file; calls `SyncIntermitObjects` (which now also builds the consumption rating and float-valve control curves, written by the normal `ExportCurves`, and the generated control rules, written after the user's rules by `ExportControls`); persists the custom round-trip `[INTERMIT_STORAGE]` section. |
 | `Uimport.pas` | Skips re-reading generated objects and curves by name prefix; calls `RemoveImportedIntermitItems` after reading; reads back the custom `[INTERMIT_STORAGE]` section into the junction's properties. |
+| `Uedit.pas` / `Fproped.pas` / `Dinlet.pas` / `Dlid.pas` / `Uvalidate.pas` / `Uupdate.pas` / `Fmap.pas` | Keep generated objects and curves out of the user's own objects (§8.4): curve drop-downs use `UIntermitDisplay.UserItemNames`; typed generated names and map links to generated nodes are refused. |
 | `Umap.pas` / `Fmap.pas` | Draws the generated objects like any other node/link; hides them when the View option is off (and `Fmap` then ignores them for hover, click and highlight); retired `DrawIntermitStorOverlay`. |
 | `Fmain.pas` | Hooks `SyncIntermitObjects` into project-open and the **View ▸ Intermittent Nodes** toggle. |
 | `Uvalidate.pas` / `Fmap.pas` / `Ubrowser.pas` / `Dgrpdel.pas` | Live update after a junction is edited, dragged, renamed or deleted (§8.2); `Ubrowser` also refuses to delete generated objects and curves. |
@@ -589,7 +605,8 @@ while just browsing the network.
 - The generated objects also appear in the Browser lists, node/link counts,
   and any other UI that walks `Project.Lists`. Only the **map** respects the
   View ▸ Intermittent Nodes toggle: when it is off they are not drawn, not
-  found under the mouse (hover, click, linking), not highlighted when picked
+  found under the mouse (hover, click, linking; link tools also ignore them
+  when it is on, §8.4), not highlighted when picked
   from the Browser, and their vertices can't be edited
   (`TMapForm.IsHiddenIntermitObject`, used by `FindNode`, `FindLink`,
   `HiliteOn`, `ChangeHiliteObject`, `BeginVertexing` and `RedrawMap`). This
@@ -609,8 +626,6 @@ while just browsing the network.
   renaming a *real* object to collide with a reserved ID prefix, or using
   "Convert Object Type" on a generated object, are not specifically guarded
   against.
-- The generated rating curves also appear in the Curve drop-down of
-  user-created outlets.
 - Projects saved by v0.4.0-alpha or earlier with a blank Consumption Pattern
   load with shifted values: the pattern takes the old Leakage Coefficient,
   the Leakage Coefficient takes the old Leakage Exponent, the Leakage Exponent

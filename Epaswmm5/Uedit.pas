@@ -641,7 +641,8 @@ begin
       end;
     OUTLET:
       begin
-        OutletProps[OUTLET_QTABLE_INDEX].List := Project.Lists[RATINGCURVE].Text;
+        OutletProps[OUTLET_QTABLE_INDEX].List :=
+          UIntermitDisplay.UserItemNames(RATINGCURVE);
         PropEditForm.Editor.SetProps(OutletProps, Project.PropList);
         PropEditForm.Editor.ReadOnlyOverride :=
           UIntermitDisplay.IsIntermitGeneratedID(String(L.ID));

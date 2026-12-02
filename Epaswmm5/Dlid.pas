@@ -177,6 +177,9 @@ implementation
 
 {$R *.dfm}
 
+uses
+  UIntermitDisplay;
+
 const
   MSG_NOZEROVALUE = 'This value cannot be left at 0';
   MSG_LESSTHANONE = 'This value must be less than 1.0.';
@@ -236,7 +239,7 @@ begin
   for I := 1 to 6 do
     with FindComponent('DrainEdit' + IntToStr(I)) as TNumEdit do
       Text := aLID.DrainLayer[I-1];
-  DrainCombo1.Items.Text := Project.Lists[CONTROLCURVE].Text;
+  DrainCombo1.Items.Text := UIntermitDisplay.UserItemNames(CONTROLCURVE);
   DrainCombo1.Text := aLid.DrainLayer[6];
 
   for I := 1 to 3 do
@@ -532,6 +535,17 @@ begin
     Pscreen := ClientToScreen(Pclient);
     MessageDlgPos(MSG_NAMEINUSE, mtError, [mbOK], 0, Pscreen.X, Pscreen.Y);
     NameEdit.SetFocus;
+    Exit;
+  end;
+
+  // The drain's control curve cannot be a generated intermittent-supply curve
+  if TabSheet5.TabVisible
+  and UIntermitDisplay.IsIntermitCurveID(Trim(DrainCombo1.Text)) then
+  begin
+    PageControl1.ActivePage := TabSheet5;
+    Uutils.MsgDlg(Trim(DrainCombo1.Text) + UIntermitDisplay.MSG_GENERATED_NAME,
+      mtError, [mbOK], self);
+    DrainCombo1.SetFocus;
     Exit;
   end;
 

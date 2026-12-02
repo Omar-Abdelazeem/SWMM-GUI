@@ -1505,9 +1505,12 @@ function TMapForm.BeginLinking(const X: Integer; const Y: Integer): Boolean;
 // Initializes the process that draws a link object on the map.
 //-----------------------------------------------------------------------------
 begin
-  // Locate the start node clicked on
+  // Locate the start node clicked on (a user link cannot start at a
+  // generated intermittent-supply node, even when it is shown)
   Result := False;
   if not FindNode(X,Y) then Exit;
+  if UIntermitDisplay.IsIntermitGeneratedID(
+    Project.GetID(SelectedObject, SelectedIndex)) then Exit;
 
   // Highlight & save info about this node
   ChangeHiliteObject(SelectedObject, SelectedIndex);
@@ -1551,6 +1554,11 @@ begin
       end;
       Exit;
     end
+
+    // A generated intermittent-supply node can't end a user link, so
+    // ignore the click and keep drawing
+    else if UIntermitDisplay.IsIntermitGeneratedID(
+      Project.GetID(SelectedObject, SelectedIndex)) then Exit
 
     // Node clicked on, so save it to LinkInfo structure
     else LinkInfo.Node2 := Project.GetNode(SelectedObject, SelectedIndex);

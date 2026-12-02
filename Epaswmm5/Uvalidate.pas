@@ -303,6 +303,7 @@ var
   N   : TNode;
   V   : Extended;
   X, Y: Extended;
+  Ltype, Lindex: Integer;
 begin
   Result := True;
   N := Project.GetNode(EditorObject, EditorIndex);
@@ -338,6 +339,16 @@ begin
       MapForm.MoveNode(EditorObject, EditorIndex, X, Y);
       MapForm.HiliteOn;
     end;
+  end
+
+  // A divider cannot divert flow into a generated intermittent-supply link
+  // (check the found link's own ID, as the lookup ignores case)
+  else if (EditorObject = DIVIDER) and (I = DIVIDER_LINK_INDEX)
+  and Project.FindLink(Trim(S), Ltype, Lindex)
+  and UIntermitDisplay.IsIntermitGeneratedID(Project.GetID(Ltype, Lindex)) then
+  begin
+    ErrMsg := Trim(S) + UIntermitDisplay.MSG_GENERATED_NAME;
+    Result := False;
   end
 
   // For all other properties
@@ -395,6 +406,14 @@ begin
   begin
     Result := Uupdate.UpdateLinkNode(EditorObject, EditorIndex, I, S, Errmsg);
     if Result then L.Data[I] := S;
+  end
+
+  // A user outlet cannot use a generated intermittent-supply curve
+  else if (EditorObject = OUTLET) and (I = OUTLET_QTABLE_INDEX)
+  and UIntermitDisplay.IsIntermitCurveID(Trim(S)) then
+  begin
+    ErrMsg := Trim(S) + UIntermitDisplay.MSG_GENERATED_NAME;
+    Result := False;
   end
 
   // For all other properties

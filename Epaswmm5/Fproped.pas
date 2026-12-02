@@ -62,7 +62,7 @@ implementation
 
 {$R *.DFM}
 
-uses Fmain, Ubrowser, Uedit, Uvalidate, Ulid;
+uses Fmain, Ubrowser, Uedit, Uvalidate, Ulid, UIntermitDisplay;
 
 const
   TXT_PROPERTY = 'Property';
@@ -393,7 +393,8 @@ begin
   PUMP:
     PumpProps[PUMP_CURVE_INDEX].List := Project.Lists[PUMPCURVE].Text;
   OUTLET:
-    OutletProps[OUTLET_QTABLE_INDEX].List := Project.Lists[RATINGCURVE].Text;
+    OutletProps[OUTLET_QTABLE_INDEX].List :=
+      UIntermitDisplay.UserItemNames(RATINGCURVE);
   WEIR:
     WeirProps[WEIR_COEFF_CURVE_INDEX].List := Project.Lists[WEIRCURVE].Text;
   end;

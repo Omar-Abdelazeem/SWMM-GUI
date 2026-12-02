@@ -105,7 +105,7 @@ implementation
 {$R *.dfm}
 
 uses
-  Fmain, Uedit;
+  Fmain, Uedit, UIntermitDisplay;
 
 
 procedure TInletEditorForm.OkBtnClick(Sender: TObject);
@@ -144,6 +144,10 @@ begin
     if Length(S) = 0 then
       Uutils.MsgDlg('No Capture Curve name was supplied.',
         mtError, [mbOK])
+
+    // Check that it isn't a generated intermittent-supply curve
+    else if UIntermitDisplay.IsIntermitCurveID(S) then
+      Uutils.MsgDlg(S + UIntermitDisplay.MSG_GENERATED_NAME, mtError, [mbOK])
 
     // Check if existing curve is of proper type
     else if Project.FindCurve(S, T, I) then
@@ -318,7 +322,7 @@ end;
 
 procedure TInletEditorForm.RatingRBClick(Sender: TObject);
 begin
-  CurveCombo.Items := Project.Lists[RATINGCURVE];
+  CurveCombo.Items.Text := UIntermitDisplay.UserItemNames(RATINGCURVE);
 end;
 
 procedure TInletEditorForm.FormCreate(Sender: TObject);

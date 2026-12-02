@@ -65,7 +65,7 @@ procedure UpdateWeirShape(const Index: Integer);
 implementation
 
 uses
-  Fmain, Fmap, Uedit, Umap, Uoutput, Dreporting, Ulid;
+  Fmain, Fmap, Uedit, Umap, Uoutput, Dreporting, Ulid, UIntermitDisplay;
 
 const
   MSG_NO_NODE_NAMED = 'There is no node named ';
@@ -542,6 +542,15 @@ begin
     Exit;
   end;
 
+  // A user link cannot end at a generated intermittent-supply node (check
+  // the found node's own ID, as the lookup ignores case)
+  if UIntermitDisplay.IsIntermitGeneratedID(Project.GetID(Ntype, Index2)) then
+  begin
+    Errmsg := S + UIntermitDisplay.MSG_GENERATED_NAME;
+    Result := False;
+    Exit;
+  end;
+
   // Both end nodes cannot be the same
   L := Project.GetLink(Ltype, Index);
   N := Project.GetNode(Ntype, Index2);
@@ -587,8 +596,18 @@ begin
   C2 := nil;
 
   // Check that outlet is a Node or a Subcatchment
-  if Project.FindNode(S, Ntype, I)
-  then N2 := Project.GetNode(Ntype, I)
+  if Project.FindNode(S, Ntype, I) then
+  begin
+    // A subcatchment cannot drain to a generated intermittent-supply node
+    // (check the found node's own ID, as the lookup ignores case)
+    if UIntermitDisplay.IsIntermitGeneratedID(Project.GetID(Ntype, I)) then
+    begin
+      Errmsg := S + UIntermitDisplay.MSG_GENERATED_NAME;
+      Result := False;
+      Exit;
+    end;
+    N2 := Project.GetNode(Ntype, I);
+  end
   else if Project.FindSubcatch(S, Ntype, I)
   then C2 := Project.GetSubcatch(SUBCATCH, I)
   else

@@ -19,6 +19,11 @@ const
   FLOAT_VALVE_RULE_PREFIX = RULE_PREFIX + 'Ctrl_';
   PATTERN_RULE_ID      = RULE_PREFIX + 'Patterns';
 
+  // Shown (after the name) when a generated object is typed where only the
+  // user's own objects belong, e.g. a pipe end node or an outlet curve.
+  MSG_GENERATED_NAME =
+    ' is generated for Intermittent Supply and cannot be used here.';
+
 procedure BuildIntermitIDs(const JuncID: String;
   out StorageID, OutfallID, LkOutfallID, WOutletID, LOutletID, COutletID: String);
 
@@ -37,6 +42,7 @@ procedure RemoveImportedIntermitItems;
 function JunctionHasIntermitStorage(N: TNode): Boolean;
 function JunctionIsIntermittent(N: TNode): Boolean;
 function IsIntermitGeneratedID(const ID: String): Boolean;
+function UserItemNames(const ObjType: Integer): String;
 
 procedure SyncIntermitObjects;
 function  SyncIntermitJunction(N: TNode): Boolean;
@@ -275,6 +281,30 @@ begin
     (Pos('W_OUTLET_',   ID) = 1) or
     (Pos('_L_OUTLET_',  ID) = 1) or
     (Pos('_C_OUTLET_',  ID) = 1);
+end;
+
+// ---------------------------------------------------------------------------
+// Names in Project.Lists[ObjType] without the generated ones, one per line,
+// for drop-down lists that must offer only the user's own objects.
+// ---------------------------------------------------------------------------
+function UserItemNames(const ObjType: Integer): String;
+var
+  I: Integer;
+  ID: String;
+  Kept: TStringList;
+begin
+  Kept := TStringList.Create;
+  try
+    for I := 0 to Project.Lists[ObjType].Count - 1 do
+    begin
+      ID := Project.Lists[ObjType].Strings[I];
+      if not (IsIntermitGeneratedID(ID) or IsIntermitCurveID(ID)) then
+        Kept.Add(ID);
+    end;
+    Result := Kept.Text;
+  finally
+    Kept.Free;
+  end;
 end;
 
 // ---------------------------------------------------------------------------
