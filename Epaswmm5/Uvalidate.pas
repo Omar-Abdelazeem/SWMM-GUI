@@ -69,8 +69,19 @@ begin
       Result := IsNotBlank(S);
 
   JUNCTION:
+    // Intermittent number fields can't be blank either: a blank shifts the
+    // [INTERMIT_STORAGE] columns on reopen and breaks generated objects.
+    // (Consumption Pattern may be blank - it means no pattern.)
     if I in [NODE_INVERT_INDEX,
-             JUNCTION_MAX_DEPTH_INDEX..JUNCTION_PONDED_AREA_INDEX] then
+             JUNCTION_MAX_DEPTH_INDEX..JUNCTION_PONDED_AREA_INDEX,
+             JUNCTION_INTERMIT_WITHDRAWAL_MIN_PRESSURE_INDEX..
+               JUNCTION_INTERMIT_WITHDRAWAL_DESIRED_RATE_INDEX,
+             JUNCTION_INTERMIT_STOR_AREA_INDEX..
+               JUNCTION_INTERMIT_STOR_INIT_DEPTH_INDEX,
+             JUNCTION_CONSUMPTION_BASE_RATE,
+             JUNCTION_LEAKAGE_COEFFICIENT_INDEX,
+             JUNCTION_LEAKAGE_EXPONENT_INDEX,
+             JUNCTION_INTERMIT_FLOAT_VALVE_HT_INDEX] then
       Result := IsNotBlank(S);
 
   OUTFALL:

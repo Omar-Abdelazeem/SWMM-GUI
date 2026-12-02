@@ -489,10 +489,6 @@ while just browsing the network.
   name starts with `Control` and ends with `Curve`, and any rule whose name
   starts with `RULE Control` - including user-created ones such as
   `ControlPumpCurve` or `RULE ControlPump1`.
-- The intermittent number fields can be left blank in the property editor.
-  A blank value writes an invalid curve or shifts the `[INTERMIT_STORAGE]`
-  columns on reopen. (A blank Consumption Pattern is handled; it is saved as
-  `*`.)
 - Projects saved by v0.4.0-alpha or earlier with a blank Consumption Pattern
   load with shifted values: the pattern takes the old Leakage Coefficient,
   the Leakage Coefficient takes the old Leakage Exponent, the Leakage Exponent
