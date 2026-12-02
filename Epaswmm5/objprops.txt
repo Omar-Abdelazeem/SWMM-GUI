@@ -796,7 +796,8 @@ var
      (Name:'Interm. Stor. Initial Depth.';    Style:esEdit;   Mask:emPosNumber;  Length:0),
      (Name:'Consumption';     Style:esHeading),
      (Name:'Base Consumption rate';    Style:esEdit;   Mask:emNumber;  Length:0),
-     (Name:'Consumption Pattern';     Style:esEdit; Mask:emNoSpace;   Length:0),
+     (Name:'Consumption Pattern';     Style:esComboEdit; Mask:emNoSpace;   Length:0;
+      List:''),
      (Name:'Leakage';     Style:esHeading),
      (Name:'Leakage Coefficient A';    Style:esEdit;   Mask:emPosNumber;  Length:0),
      (Name:'Leakage Exponent B';    Style:esEdit;   Mask:emPosNumber;  Length:0),
@@ -1053,7 +1054,8 @@ var
      'Depth of intermittent storage tank at start of simulation at junction',
      '',
      'The base rate of water consumption from the tank',
-     'Name of consumption pattern curve (must be defined as a Time Series)',
+     'Name of time series that scales the base consumption rate ' +
+     '(double-click to edit time series; leave blank for constant consumption)',
      '',
      'Leakage is modelled as A * Q ^ B. The coefficient A is entered here',
      'Leakage is modelled as A * Q ^ B. The exponent B is entered here',

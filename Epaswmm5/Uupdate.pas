@@ -235,6 +235,12 @@ begin
       if SameText(Data[OUTFALL_TIME_SERIES_INDEX], OldName) then
         Data[OUTFALL_TIME_SERIES_INDEX] := NewName;
   end;
+  for J := 0 to Project.Lists[JUNCTION].Count - 1 do
+  begin
+    with Project.GetNode(JUNCTION, J) do
+      if SameText(Data[JUNCTION_CONSUMPTION_PATTERN], OldName) then
+        Data[JUNCTION_CONSUMPTION_PATTERN] := NewName;
+  end;
   for I := JUNCTION to STORAGE do
   begin
     for J := 0 to Project.Lists[I].Count - 1 do

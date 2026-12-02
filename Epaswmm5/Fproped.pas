@@ -209,6 +209,10 @@ begin
   else if (CurrentList = OUTFALL) and (Index = OUTFALL_TIME_SERIES_INDEX)
   then EditTimeSeries(S)
 
+  // User wants to edit an intermittent junction's consumption pattern
+  else if (CurrentList = JUNCTION) and (Index = JUNCTION_CONSUMPTION_PATTERN)
+  then EditTimeSeries(S)
+
   // User wants to edit a Storage Unit's storage curve
   else if (CurrentList = STORAGE) and (Index = STORAGE_GEOMETRY_INDEX)
   then Uedit.EditStorageCurve(Project.CurrentItem[CurrentList], S, Modified)
@@ -406,6 +410,7 @@ begin
   case CurrentList of
   RAINGAGE: RaingageProps[GAGE_SERIES_NAME].List := S;
   OUTFALL:  OutfallProps[OUTFALL_TIME_SERIES_INDEX].List := S;
+  JUNCTION: JunctionProps[JUNCTION_CONSUMPTION_PATTERN].List := S;
   end;
 end;
 
@@ -455,7 +460,7 @@ begin
 
     // Consumption section
     JunctionProps[JUNCTION_CONSUMPTION_BASE_RATE].Style := esEdit;
-    JunctionProps[JUNCTION_CONSUMPTION_PATTERN].Style := esEdit;
+    JunctionProps[JUNCTION_CONSUMPTION_PATTERN].Style := esComboEdit;
 
     // Leakage section
     JunctionProps[JUNCTION_LEAKAGE_COEFFICIENT_INDEX].Style := esEdit;

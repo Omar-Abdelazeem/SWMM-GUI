@@ -549,6 +549,8 @@ begin
         isDemandNode :=  SameText(
           Project.PropList[JUNCTION_INTERMITTENT_TOGGLE_INDEX],
           'YES');
+        JunctionProps[JUNCTION_CONSUMPTION_PATTERN].List :=
+          Project.Lists[TIMESERIES].Text;
         PropEditForm.Editor.SetProps(JunctionProps, Project.PropList);
         PropEditForm.UpdateJunctionControls(isDemandNode);
 

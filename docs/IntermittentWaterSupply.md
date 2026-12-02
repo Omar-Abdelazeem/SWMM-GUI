@@ -89,7 +89,7 @@ These fields live on the junction's property sheet, grouped under headings
 | | Tank Area | m² | Storage Tank | Tank's (constant) surface area. |
 | | Initial Depth | m | Storage Tank | Starting water depth in the tank. |
 | Consumption | Base Consumption Rate | flow | Consumption Outlet rating curve | The customer's steady demand rate. |
-| | Consumption Pattern | — | Consumption Outlet setting | Name of a Time Series that scales consumption over time. Optional; saved as `*` in `[INTERMIT_STORAGE]` when blank so the columns after it stay aligned. |
+| | Consumption Pattern | — | Consumption Outlet setting | Name of a Time Series that scales consumption over time; pick it from the drop-down, or double-click the field (or press Enter, then Ctrl+Enter) to create or edit the series. Optional; saved as `*` in `[INTERMIT_STORAGE]` when blank so the columns after it stay aligned. |
 | Leakage | Leakage Coefficient `A` | varies | Leakage Outlet | Coefficient in `Leakage = A·Q^B`. |
 | | Leakage Exponent `B` | — | Leakage Outlet | Exponent in `Leakage = A·Q^B`. |
 | Float Valve | Tank Float Valve Height | m | Float-valve control curve | Depth in the tank above which withdrawal is throttled, mimicking a float valve. Default `0.9` (see §5). |
