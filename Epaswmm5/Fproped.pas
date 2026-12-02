@@ -488,7 +488,7 @@ begin
     JunctionProps[JUNCTION_INTERMIT_FLOAT_VALVE_HT_INDEX].Style := esReadOnly;
   end;
 
-  Editor.Refresh;
+  Editor.RedrawGrid;
 end;
 
 procedure TPropEditForm.RefreshPropertyHint;

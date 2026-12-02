@@ -168,6 +168,7 @@ type
     { Public declarations }
     constructor Create(AOwner: TComponent); override;
     destructor  Destroy; override;
+    procedure RedrawGrid;
   published
     { Published declarations }
     procedure SetProp(Index: Integer; Value: String);
@@ -1148,6 +1149,16 @@ begin
     FCombo.Visible := False;
     FGrid.SetFocus;
   end;
+end;
+
+
+procedure TPropEdit.RedrawGrid;
+//-----------------------------------------------------------------------------
+// Repaints the property grid, e.g. after row styles change. Refresh on the
+// panel itself does not repaint the grid, which is a separate child window.
+//-----------------------------------------------------------------------------
+begin
+  if Assigned(FGrid) then FGrid.Invalidate;
 end;
 
 
