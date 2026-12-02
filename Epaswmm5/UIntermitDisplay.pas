@@ -51,17 +51,17 @@ uses
 
 // ---------------------------------------------------------------------------
 // ID builder
-// Naming conventions must stay in sync with Uexport.pas and Uimport.pas:
-//   Storage     : '_IS_ST_'     + JuncID  (truncated to '_IS_ST_'     + first 13 chars)
-//   Outfall     : '_Outfall_'   + JuncID  (truncated to '_Outfall_'   + first 13 chars)
-//   LkOutfall   : '_L_Outfall_' + JuncID  (truncated to '_L_Outfall_' + first 12 chars)
-//   WOutlet     : 'W_OUTLET_'   + JuncID  (truncated to 'W_OUTLET_'   + first 13 chars)
-//   LOutlet     : '_L_OUTLET_'  + JuncID  (truncated to '_L_OUTLET_'  + first 13 chars)
-//   COutlet     : '_C_OUTLET_'  + JuncID  (truncated to '_C_OUTLET_'  + first 13 chars)
-// This function is the single source of truth for these names: it is used
-// both by SyncIntermitObjects (which materializes the real objects) and by
-// the handful of Uexport.pas routines (rating curve, control curve/rule)
-// that still refer to these objects by name.
+// Naming conventions (Uimport.pas skips these prefixes when reading):
+//   Storage     : '_IS_ST_'     + JuncID
+//   Outfall     : '_Outfall_'   + JuncID
+//   LkOutfall   : '_L_Outfall_' + JuncID
+//   WOutlet     : 'W_OUTLET_'   + JuncID
+//   LOutlet     : '_L_OUTLET_'  + JuncID
+//   COutlet     : '_C_OUTLET_'  + JuncID
+// The full junction ID is always kept (SWMM IDs have no length limit), so
+// every junction gets its own names - earlier versions cut long IDs to 16
+// characters, which let two junctions share generated objects.
+// This function is the single source of truth for these names.
 // ---------------------------------------------------------------------------
 procedure BuildIntermitIDs(const JuncID: String;
   out StorageID, OutfallID, LkOutfallID, WOutletID, LOutletID, COutletID: String);
@@ -72,13 +72,6 @@ begin
   WOutletID   := 'W_OUTLET_'   + JuncID;
   LOutletID   := '_L_OUTLET_'  + JuncID;
   COutletID   := '_C_OUTLET_'  + JuncID;
-
-  if Length(StorageID)   > 16 then StorageID   := '_IS_ST_'     + Copy(JuncID, 1, 13);
-  if Length(OutfallID)   > 16 then OutfallID   := '_Outfall_'   + Copy(JuncID, 1, 13);
-  if Length(LkOutfallID) > 16 then LkOutfallID := '_L_Outfall_' + Copy(JuncID, 1, 12);
-  if Length(WOutletID)   > 16 then WOutletID   := 'W_OUTLET_'   + Copy(JuncID, 1, 13);
-  if Length(LOutletID)   > 16 then LOutletID   := '_L_OUTLET_'  + Copy(JuncID, 1, 13);
-  if Length(COutletID)   > 16 then COutletID   := '_C_OUTLET_'  + Copy(JuncID, 1, 13);
 end;
 
 // ---------------------------------------------------------------------------
@@ -92,11 +85,6 @@ procedure BuildIntermitCurveIDs(const JuncID: String;
 begin
   RatingCurveID  := RATING_CURVE_PREFIX  + JuncID;
   ControlCurveID := CONTROL_CURVE_PREFIX + JuncID;
-
-  if Length(RatingCurveID) > 16 then
-    RatingCurveID := RATING_CURVE_PREFIX + Copy(JuncID, 1, 13);
-  if Length(ControlCurveID) > 16 then
-    ControlCurveID := CONTROL_CURVE_PREFIX + Copy(JuncID, 1, 13);
 end;
 
 // ---------------------------------------------------------------------------
@@ -995,16 +983,6 @@ var
 begin
   Result := False;
   if (Project = nil) or (N = nil) then Exit;
-
-  // Long junction IDs are truncated when building the generated IDs, so
-  // two such junctions can share generated objects: dropping one junction's
-  // objects here could delete the other's. Use the full sync for them.
-  if Length(String(N.ID)) > 12 then
-  begin
-    SyncIntermitObjects;
-    Result := True;
-    Exit;
-  end;
 
   // One list is enough here: the IDs of different kinds never clash
   Wanted := TStringList.Create;

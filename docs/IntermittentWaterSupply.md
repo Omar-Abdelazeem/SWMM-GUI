@@ -135,7 +135,7 @@ tank. The outlet's `SETTING` is then driven by the junction's **Consumption
 Pattern** time series through a control rule (see §6), which scales that
 base rate up/down over time.
 
-**Design note:** v0.4.0-alpha and earlier wrote the withdrawal **Desired Rate**
+**Design note:** v0.5.0-alpha and earlier wrote the withdrawal **Desired Rate**
 into this curve instead of the Base Consumption Rate, so tanks drained at the
 withdrawal rate. Results for intermittent junctions from those versions are
 not comparable with later ones.
@@ -219,8 +219,14 @@ Deleting a time series does **not** clear junction patterns that use it.
 
 ## 7. Naming convention
 
-All generated object IDs are derived from the parent junction's ID and
-truncated to fit SWMM's 16-character ID limit when necessary. These names are
+All generated object IDs are the prefix below followed by the parent
+junction's full ID (SWMM IDs have no length limit), so every junction gets
+its own names. (v0.6.0-alpha and earlier cut names longer than 16 characters
+down to the first 12–13 characters of the junction ID, so two intermittent
+junctions with long IDs that start the same way silently shared one tank,
+its outfalls, outlets and curves. Shortened names in files from those
+versions still carry the reserved prefixes, so they are dropped on open and
+rebuilt with full names.) These names are
 built in exactly one place in the code, `UIntermitDisplay.BuildIntermitIDs` /
 `BuildIntermitCurveIDs`, so every part of the system (object creation, the
 control rules, and the curves) refers to the same names:
@@ -250,7 +256,7 @@ the user's rules in the Control Rules editor. Only these reserved names are
 treated as generated, so
 user curves and rules with similar names (e.g. `ControlPumpCurve`) are kept.
 
-**Design note:** v0.4.0-alpha and earlier named the float-valve curve
+**Design note:** v0.5.0-alpha and earlier named the float-valve curve
 `Control<JuncID>Curve` (shortened to `Control` + the first 6 characters of the
 junction ID, so two junctions could share a curve) and the rules
 `RULE Control<JuncID>` and `RULE Patterns`. The exporter then dropped *any*
@@ -341,10 +347,8 @@ drags, renames and deletes go through `RefreshIntermitAfterJunctionEdit` /
 `RefreshIntermitAfterNetworkEdit`; group-delete redraws the map itself).
 The single-junction update is cheap (a few name lookups plus the layout
 of one junction, milliseconds even on a large network; the map redraw
-usually costs more), so it runs after every edit. A junction whose ID is
-longer than 12 characters uses the full sync instead, because the
-generated names keep only the start of the ID, so two such junctions can
-share generated objects. The full sync looks up every junction's objects
+usually costs more), so it runs after every edit. The full sync looks up
+every junction's objects
 by name, so it can take noticeably longer on a large network with many
 intermittent junctions; it is kept for saving, opening and one-off actions.
 Its "still wanted" name lists are sorted, which speeds up the clean-up
