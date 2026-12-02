@@ -417,8 +417,8 @@ follow-up if they turn out to matter in practice.)
 ### 8.5 Placement of the generated objects
 
 Since the generated nodes need real map coordinates (not just pixel offsets),
-`SyncIntermitObjects` lays them out around each junction in a narrow "V"
-(40° opening) with its point at the junction (shown pointing north; the
+`SyncIntermitObjects` lays them out around each junction in a compact "V"
+(60° opening) with its point at the junction (shown pointing north; the
 direction varies):
 
 ```
@@ -439,13 +439,18 @@ direction varies):
   node; generated outlets are ignored, as are links that loop back to the
   junction or whose far end or bend point has no coordinates or sits exactly
   on the junction). A junction at the end of a pipe points straight away
-  from it; a junction with no links points east.
-- **Size** (`LocalSpacing`): one arm step is 20% of the distance to the
+  from it; a junction with no links points east. If even the widest gap is
+  narrower than the V (a junction with six or more links), the arms can
+  lie on or past the pipes.
+- **Size** (`LocalSpacing`): one arm step is 35% of the distance to the
   junction's nearest other node (generated nodes, and nodes at exactly the
-  junction's position, excluded). The tank and
-  leakage outfall sit one step out and the demand outfall two steps out, so
-  a cluster never reaches more than 40% of the way to its nearest neighbour
-  and neighbouring clusters cannot overlap.
+  junction's position, excluded). The tank and leakage outfall sit one step
+  out and the demand outfall two steps out (70% of the way to the nearest
+  node), so the parts are easy to tell apart at normal zoom. Because each V
+  points away from its own pipes, neighbouring clusters rarely meet; two
+  junctions very close together still get small clusters. The size and
+  opening are the constants `LAYOUT_NEIGHBOUR_FRACTION` and
+  `LAYOUT_HALF_ANGLE`.
 
 The layout is recomputed whenever `SyncIntermitObjects` runs (on open,
 save/run, and when View ▸ Intermittent Nodes is turned on), so after adding

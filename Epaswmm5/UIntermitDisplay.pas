@@ -374,18 +374,19 @@ begin
 end;
 
 // ---------------------------------------------------------------------------
-// Layout of a junction's generated nodes: a narrow "V" with its point at the
+// Layout of a junction's generated nodes: a compact "V" with its point at the
 // junction. One arm holds the chain junction -> tank -> demand outfall, the
 // other the leakage outfall. The shape is the same for every junction (so
 // users learn to recognise it); only its size and direction change:
 // - size: a fraction of the distance to the junction's nearest other node,
-//   so neighbouring clusters cannot reach each other;
+//   so clusters scale with how dense the network is around each junction;
 // - direction: into the widest empty angle between the junction's links,
-//   so the generated nodes do not sit on top of the pipes.
+//   so the generated nodes stay off the pipes (unless that angle is
+//   narrower than the V itself, e.g. at a junction with six or more links).
 // ---------------------------------------------------------------------------
 const
-  LAYOUT_HALF_ANGLE        = 20 * Pi / 180; // half the opening of the V
-  LAYOUT_NEIGHBOUR_FRACTION = 0.2;          // arm step / nearest-node distance
+  LAYOUT_HALF_ANGLE        = 30 * Pi / 180; // half the opening of the V
+  LAYOUT_NEIGHBOUR_FRACTION = 0.35;         // arm step / nearest-node distance
                                             // (demand outfall sits at 2 steps)
 
 // Arm step for junction J: a fraction of the distance to its nearest
