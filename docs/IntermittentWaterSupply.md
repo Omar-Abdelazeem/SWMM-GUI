@@ -165,12 +165,12 @@ control rule plus a purpose-built control curve, both regenerated every time
 the project is exported:
 
 ```
-RULE Control<JuncID>
+RULE _IS_Ctrl_<JuncID>
 IF NODE <StorageTankID> DEPTH >= <FloatValveHeight>
 THEN OUTLET <WithdrawalOutletID> SETTING = CURVE <ControlCurveID>
 ```
 
-The curve `Control<JuncID>Curve` (type `CONTROL`) ramps the outlet's setting
+The curve `_CTRL_<JuncID>` (type `CONTROL`) ramps the outlet's setting
 from effectively "fully open" down to `0` as tank depth rises from the float
 valve height to the tank's max height:
 
@@ -197,7 +197,7 @@ If a junction has a **Consumption Pattern** set, a second rule combines all
 such junctions into one block:
 
 ```
-RULE Patterns
+RULE _IS_Patterns
 IF SIMULATION TIME > 0
 THEN OUTLET <ConsumptionOutlet_1> SETTING = TIMESERIES <Pattern_1>
 AND OUTLET <ConsumptionOutlet_2> SETTING = TIMESERIES <Pattern_2>
@@ -234,14 +234,35 @@ control rules, and the curves) refers to the same names:
 | Leakage outlet | `_L_OUTLET_` |
 | Consumption outlet | `_C_OUTLET_` |
 | Consumption rating curve | `_DEMAND_` |
-| Float-valve control curve | `Control…Curve` |
+| Float-valve control curve | `_CTRL_` |
+| Float-valve control rule | `RULE _IS_Ctrl_` |
+| Consumption pattern rule | `RULE _IS_Patterns` |
 
 These prefixes are also how the GUI recognizes a generated object after the
-fact (`IsIntermitGeneratedID`), and how `Uimport.pas` knows to skip reading
-the generated nodes, outlets and `_DEMAND_` curves back in as independent,
+fact (`IsIntermitGeneratedID` for nodes and outlets, `IsIntermitCurveID`
+and `IsIntermitRuleID` for curves and rules), and how `Uimport.pas` knows to skip reading
+the generated nodes, outlets and curves back in as independent,
 user-editable objects when a saved project is reopened (see next section).
-The `Control…Curve` curves and the generated control rules are **not**
-skipped on import; see §11.
+Generated control rules are removed right after the file is read
+(`UIntermitDisplay.RemoveImportedIntermitItems`), so they never appear in the
+Control Rules editor. The exporter strips only these reserved names, so user
+curves and rules with similar names (e.g. `ControlPumpCurve`) are kept.
+
+**Design note:** v0.4.0-alpha and earlier named the float-valve curve
+`Control<JuncID>Curve` (shortened to `Control` + the first 6 characters of the
+junction ID, so two junctions could share a curve) and the rules
+`RULE Control<JuncID>` and `RULE Patterns`. The exporter then dropped *any*
+curve or rule with those patterns, including user-created ones. When a file
+from those versions is opened, an old `RULE Control<JuncID>` (for an
+intermittent junction) or `RULE Patterns` is removed only if it refers to a
+generated storage tank (`_IS_ST_…`) or consumption outlet (`_C_OUTLET_…`),
+together with the `Control…Curve` that removed rule used. They are rebuilt
+with the new names on the next save. User rules and curves that merely share
+those old names are kept.
+
+The reserved prefixes (`_DEMAND_`, `_CTRL_`, `RULE _IS_`) should not be used
+for user-created curves or rules: items with those names are treated as
+generated and are not saved.
 
 ---
 
@@ -433,9 +454,9 @@ while just browsing the network.
 | `Fproped.pas` | Enables/disables the intermittent fields in the property grid based on the toggle; opens the Time Series editor from the Consumption Pattern field and refreshes its list. |
 | `Uedit.pas` | Fills the Consumption Pattern drop-down with the project's time series when a junction is selected. |
 | `Uupdate.pas` | Updates junction Consumption Patterns when a time series is renamed. |
-| `UIntermitDisplay.pas` | Canonical ID builders, qualifying predicate, and `SyncIntermitObjects` (object materialization/pruning). |
+| `UIntermitDisplay.pas` | Canonical ID builders and reserved name prefixes for generated objects, curves and rules; qualifying predicate; `SyncIntermitObjects` (object materialization/pruning); `RemoveImportedIntermitItems` (drops generated and legacy curves/rules after a file is read). |
 | `Uexport.pas` | Writes the `.inp` file; calls `SyncIntermitObjects`; builds the consumption rating curve, float-valve control curve, and control rules; persists the custom round-trip `[INTERMIT_STORAGE]` section. |
-| `Uimport.pas` | Skips re-reading generated objects by name prefix; reads back the custom `[INTERMIT_STORAGE]` section into the junction's properties. |
+| `Uimport.pas` | Skips re-reading generated objects and curves by name prefix; calls `RemoveImportedIntermitItems` after reading; reads back the custom `[INTERMIT_STORAGE]` section into the junction's properties. |
 | `Umap.pas` | Draws the generated objects like any other node/link; hides them when the View option is off; retired `DrawIntermitStorOverlay`. |
 | `Fmain.pas` | Hooks `SyncIntermitObjects` into project-open and the **View ▸ Intermittent Nodes** toggle. |
 
@@ -478,17 +499,9 @@ while just browsing the network.
   renaming a *real* object to collide with a reserved ID prefix, or using
   "Convert Object Type" on a generated object, are not specifically guarded
   against.
-- The generated curves and control rules (`_DEMAND_…`, `Control…Curve`,
-  `RULE Patterns`, `RULE Control…`) are written as text at export time, not
-  held as project objects, and are treated inconsistently on reopen:
-  `_DEMAND_` curves are skipped, while `Control…Curve` curves and the rules
-  are imported and appear in the browser / Controls editor. Edits made to
-  them there are discarded on the next save, because the exporter rebuilds
-  them from the junction's properties.
-- To avoid writing those items twice, the exporter drops **any** curve whose
-  name starts with `Control` and ends with `Curve`, and any rule whose name
-  starts with `RULE Control` - including user-created ones such as
-  `ControlPumpCurve` or `RULE ControlPump1`.
+- The generated curves and control rules are written as text at export
+  time and are not shown anywhere in the GUI; they can only be seen in the
+  saved `.inp` file. A read-only view of them is planned.
 - Projects saved by v0.4.0-alpha or earlier with a blank Consumption Pattern
   load with shifted values: the pattern takes the old Leakage Coefficient,
   the Leakage Coefficient takes the old Leakage Exponent, the Leakage Exponent

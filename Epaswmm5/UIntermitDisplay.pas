@@ -10,11 +10,29 @@ const
   // (mirrors the default placed in JunctionDefaultData in objprops.txt).
   DEFAULT_FLOAT_VALVE_HT = 0.9;
 
+  // Reserved name prefixes for the generated curves and control rules.
+  // Only items with these prefixes are treated as generated, so user curves
+  // and rules with similar names (e.g. 'ControlPumpCurve') are left alone.
+  RATING_CURVE_PREFIX  = '_DEMAND_';
+  CONTROL_CURVE_PREFIX = '_CTRL_';
+  RULE_PREFIX          = '_IS_';
+  FLOAT_VALVE_RULE_PREFIX = RULE_PREFIX + 'Ctrl_';
+  PATTERN_RULE_ID      = RULE_PREFIX + 'Patterns';
+
 procedure BuildIntermitIDs(const JuncID: String;
   out StorageID, OutfallID, LkOutfallID, WOutletID, LOutletID, COutletID: String);
 
 procedure BuildIntermitCurveIDs(const JuncID: String;
   out RatingCurveID, ControlCurveID: String);
+
+function BuildFloatValveRuleID(const JuncID: String): String;
+
+function IsIntermitCurveID(const ID: String): Boolean;
+function IsIntermitRuleID(const RuleID: String): Boolean;
+function GetRuleID(const Line: String): String;
+function RuleBlockEnd(Rules: TStrings; const Start: Integer): Integer;
+
+procedure RemoveImportedIntermitItems;
 
 function JunctionHasIntermitStorage(N: TNode): Boolean;
 function JunctionIsIntermittent(N: TNode): Boolean;
@@ -23,6 +41,9 @@ function IsIntermitGeneratedID(const ID: String): Boolean;
 procedure SyncIntermitObjects;
 
 implementation
+
+uses
+  StrUtils;
 
 // ---------------------------------------------------------------------------
 // ID builder
@@ -59,19 +80,165 @@ end;
 // ---------------------------------------------------------------------------
 // Builds the names of the two synthetic curves associated with a demand
 // junction: the consumption outlet's rating curve and the withdrawal
-// outlet's float-valve control curve. Must stay in sync with
-// Uexport.ExportIntermitCurves and Uexport.ExportControlCurves.
+// outlet's float-valve control curve. Used by Uexport.ExportIntermitCurves,
+// Uexport.ExportControlCurves and the float-valve control rule.
 // ---------------------------------------------------------------------------
 procedure BuildIntermitCurveIDs(const JuncID: String;
   out RatingCurveID, ControlCurveID: String);
 begin
-  RatingCurveID  := '_DEMAND_' + JuncID;
-  ControlCurveID := 'Control'  + JuncID + 'Curve';
+  RatingCurveID  := RATING_CURVE_PREFIX  + JuncID;
+  ControlCurveID := CONTROL_CURVE_PREFIX + JuncID;
 
   if Length(RatingCurveID) > 16 then
-    RatingCurveID := '_DEMAND_' + Copy(JuncID, 1, 13);
+    RatingCurveID := RATING_CURVE_PREFIX + Copy(JuncID, 1, 13);
   if Length(ControlCurveID) > 16 then
-    ControlCurveID := 'Control' + Copy(JuncID, 1, 6) + 'Curve';
+    ControlCurveID := CONTROL_CURVE_PREFIX + Copy(JuncID, 1, 13);
+end;
+
+// ---------------------------------------------------------------------------
+// Name of the float-valve control rule generated for a demand junction.
+// (The consumption pattern rule shared by all junctions is PATTERN_RULE_ID.)
+// ---------------------------------------------------------------------------
+function BuildFloatValveRuleID(const JuncID: String): String;
+begin
+  Result := FLOAT_VALVE_RULE_PREFIX + JuncID;
+end;
+
+// ---------------------------------------------------------------------------
+// True if ID is reserved for a generated rating or float-valve curve.
+// ---------------------------------------------------------------------------
+function IsIntermitCurveID(const ID: String): Boolean;
+begin
+  Result := StartsText(RATING_CURVE_PREFIX, ID) or
+            StartsText(CONTROL_CURVE_PREFIX, ID);
+end;
+
+// ---------------------------------------------------------------------------
+// True if RuleID (the name after the RULE keyword) is reserved for a
+// generated control rule.
+// ---------------------------------------------------------------------------
+function IsIntermitRuleID(const RuleID: String): Boolean;
+begin
+  Result := StartsText(RULE_PREFIX, RuleID);
+end;
+
+// ---------------------------------------------------------------------------
+// Returns the rule name if Line is a 'RULE <name>' line, otherwise ''.
+// ---------------------------------------------------------------------------
+function GetRuleID(const Line: String): String;
+var
+  S: String;
+  P: Integer;
+begin
+  Result := '';
+  S := Trim(Line);
+  if StartsText('RULE ', S) or StartsText('RULE'#9, S) then
+  begin
+    S := Copy(S, 5, MaxInt);
+    P := Pos(';', S);                 // ignore a trailing comment
+    if P > 0 then S := Copy(S, 1, P - 1);
+    Result := Trim(S);
+  end;
+end;
+
+// ---------------------------------------------------------------------------
+// Returns the index just past the rule block that starts at line Start of
+// Rules: the next RULE line, the next comment line (so a comment written
+// above the following rule is kept), or the end of the list.
+// ---------------------------------------------------------------------------
+function RuleBlockEnd(Rules: TStrings; const Start: Integer): Integer;
+begin
+  Result := Start + 1;
+  while (Result < Rules.Count) and (GetRuleID(Rules[Result]) = '') and
+        not StartsText(';', Trim(Rules[Result])) do
+    Inc(Result);
+end;
+
+// ---------------------------------------------------------------------------
+// True if any line of Rules[Start..Stop-1] refers to the generated storage
+// tank or consumption outlet - i.e. the rule was written by this program.
+// ---------------------------------------------------------------------------
+function BlockRefersToGenerated(Rules: TStrings; const Start, Stop: Integer): Boolean;
+var
+  I: Integer;
+begin
+  Result := False;
+  for I := Start to Stop - 1 do
+    if ContainsText(Rules[I], '_IS_ST_') or
+       ContainsText(Rules[I], '_C_OUTLET_') then Exit(True);
+end;
+
+// ---------------------------------------------------------------------------
+// Called after a project file is read. The generated curves and rules are
+// rebuilt from the junctions on every export, so any copies read from the
+// file are removed here to keep them out of the user's editable curves and
+// Control Rules editor:
+//  - rules with the reserved RULE_PREFIX name;
+//  - items written by versions before the reserved names existed:
+//    'RULE Control<J>' (for each intermittent junction J) and
+//    'RULE Patterns', but only if the rule refers to a generated tank or
+//    consumption outlet, plus the 'Control<J>Curve' used by a removed rule.
+//    User rules/curves that merely share those names are kept.
+// '_DEMAND_' and '_CTRL_' curves are already skipped by Uimport.
+// ---------------------------------------------------------------------------
+procedure RemoveImportedIntermitItems;
+var
+  I, J, K       : Integer;
+  N             : TNode;
+  JuncID        : String;
+  CurveID       : String;
+  RuleID        : String;
+  LegacyRules   : TStringList;   // legacy rule name = its legacy curve name
+  LegacyCurves  : TStringList;   // legacy curves used by removed rules
+begin
+  LegacyRules  := TStringList.Create;   // name lookups are case-insensitive
+  LegacyCurves := TStringList.Create;
+  try
+    with Project.Lists[JUNCTION] do
+      for I := 0 to Count - 1 do
+      begin
+        N := TNode(Objects[I]);
+        if not SameText(Trim(N.Data[JUNCTION_INTERMITTENT_TOGGLE_INDEX]), 'YES')
+        then Continue;
+
+        JuncID := String(N.ID);
+        CurveID := 'Control' + JuncID + 'Curve';
+        if Length(CurveID) > 16 then
+          CurveID := 'Control' + Copy(JuncID, 1, 6) + 'Curve';
+        LegacyRules.Values['Control' + JuncID] := CurveID;
+      end;
+    if LegacyRules.Count > 0 then LegacyRules.Add('Patterns=');
+
+    // Remove generated rule blocks
+    I := 0;
+    with Project.ControlRules do
+      while I < Count do
+      begin
+        RuleID := GetRuleID(Strings[I]);
+        J := RuleBlockEnd(Project.ControlRules, I);
+        if (RuleID <> '') and
+           ( IsIntermitRuleID(RuleID) or
+             ( (LegacyRules.IndexOfName(RuleID) >= 0) and
+               BlockRefersToGenerated(Project.ControlRules, I, J) ) ) then
+        begin
+          if LegacyRules.IndexOfName(RuleID) >= 0 then
+            LegacyCurves.Add(LegacyRules.Values[RuleID]);
+          for K := J - 1 downto I do Delete(K);
+        end
+        else Inc(I);
+      end;
+
+    // Remove the legacy float-valve curves those rules used
+    for I := 0 to LegacyCurves.Count - 1 do
+    begin
+      if LegacyCurves[I] = '' then Continue;
+      K := Project.Lists[CONTROLCURVE].IndexOf(LegacyCurves[I]);
+      if K >= 0 then Project.DeleteItemOnly(CONTROLCURVE, K);
+    end;
+  finally
+    LegacyRules.Free;
+    LegacyCurves.Free;
+  end;
 end;
 
 // ---------------------------------------------------------------------------

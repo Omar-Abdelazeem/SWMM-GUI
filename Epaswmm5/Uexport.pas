@@ -2107,6 +2107,7 @@ var
   Line    : String;
   JuncID     : String;
   RatingCurveID  : String;
+  ControlCurveID : String;
   HasIntermitStor: Boolean;
   isIntermittent: String;
 begin
@@ -2130,12 +2131,7 @@ begin
 
 
         JuncID    := String(N.ID);
-        RatingCurveID := '_DEMAND_' + JuncID;
-
-        // Truncate if over 16 chars
-        if Length(RatingCurveID) > 16 then
-          RatingCurveID := '_DEMAND_' + Copy(JuncID, 1, 13);
-
+        UIntermitDisplay.BuildIntermitCurveIDs(JuncID, RatingCurveID, ControlCurveID);
 
         Line := Format('%-16s', [RatingCurveID]) + Tab +
                 Format('%-10s', ['Rating']) + Tab +
@@ -2164,6 +2160,7 @@ var
   Line              : String;
   JuncID            : String;
   CurveID           : String;
+  RatingCurveID     : String;
   HasIntermitStor   : Boolean;
   HTank             : Single;
   HFloat            : Single;
@@ -2192,9 +2189,7 @@ begin
       if HTank <= HFloat then continue;
 
       JuncID := String(N.ID);
-      CurveID := 'Control' + JuncID + 'Curve';
-      if Length(CurveID) > 16 then
-        CurveID := 'Control' + Copy(JuncID, 1, 6) + 'Curve';
+      UIntermitDisplay.BuildIntermitCurveIDs(JuncID, RatingCurveID, CurveID);
 
       EnsureCurvesHeader(S);
       if M = 0 then M := 1 else S.Add(';');
@@ -2228,6 +2223,7 @@ var
   N: TNode;
   First: Boolean;
   JuncID, StorageID, OutletID, CurveID: String;
+  OutfallID, LkOutfallID, LOutletID, COutletID, RatingCurveID: String;
   HTank: Single;
   HFloat: Single;
 begin
@@ -2250,18 +2246,14 @@ begin
      if HTank <= HFloat then Continue;
 
      JuncID := String(N.ID);
-     StorageID := '_IS_ST_' + JuncID;
-     OutletID := 'W_OUTLET_' + JuncID;
-     CurveID := 'Control'  + JuncID + 'Curve';
-
-     if Length(StorageID) > 16 then StorageID := '_IS_ST_' + Copy(JuncID, 1, 13);
-     if Length(OutletID) > 16 then OutletID := 'W_OUTLET_' + Copy(JuncID, 1, 13);
-     if Length(CurveID) > 16 then CurveID := 'Control' + Copy(JuncID, 1, 6) + 'Curve';
+     UIntermitDisplay.BuildIntermitIDs(JuncID, StorageID, OutfallID,
+       LkOutfallID, OutletID, LOutletID, COutletID);
+     UIntermitDisplay.BuildIntermitCurveIDs(JuncID, RatingCurveID, CurveID);
 
      if not First then Result.add('');
      First := False;
-     
-     Result.Add('RULE Control' + JuncID);
+
+     Result.Add('RULE ' + UIntermitDisplay.BuildFloatValveRuleID(JuncID));
      Result.Add('IF NODE ' + StorageID + ' DEPTH >= ' + Format('%.4g', [HFloat]));
      Result.Add('THEN OUTLET ' + OutletID + ' SETTING = CURVE ' + CurveID);
      
@@ -2287,10 +2279,9 @@ begin
       begin
         Name := Strings[J];
 
-        // Skip auto-generated curves - these are regenerated fresh from
-        // junction data by ExportIntermitCurves / ExportcontrolCurves
-        if StartsText('_DEMAND_', Name) then continue;
-        if StartsText('Control', Name) and EndsText('Curve', Name) then continue;
+        // Skip curves with reserved generated names - these are regenerated
+        // fresh from junction data by ExportIntermitCurves / ExportControlCurves
+        if UIntermitDisplay.IsIntermitCurveID(Name) then continue;
         
         aCurve := TCurve(Objects[J]);
 
@@ -2328,6 +2319,7 @@ var
   N: TNode;
   First: Boolean;
   JuncID, COutletID, Pattern: String;
+  StorageID, OutfallID, LkOutfallID, WOutletID, LOutletID: String;
 begin
   Result := TStringList.Create;
   First := True;
@@ -2351,14 +2343,12 @@ begin
     if Pattern = '' then Continue;
 
     JuncID := String(N.ID);
-    COutletID := '_C_OUTLET_' + JuncID;
-
-    if Length(COutletID) > 16 then
-      COutletID := '_C_OUTLET_' + Copy(JuncID, 1, 13);
+    UIntermitDisplay.BuildIntermitIDs(JuncID, StorageID, OutfallID,
+      LkOutfallID, WOutletID, LOutletID, COutletID);
 
     if First then
     begin
-      Result.Add('RULE Patterns');
+      Result.Add('RULE ' + UIntermitDisplay.PATTERN_RULE_ID);
       Result.Add('IF SIMULATION TIME > 0');
       Result.Add('THEN OUTLET ' + COutletID + ' SETTING = TIMESERIES ' + Pattern);
       First := False;
@@ -2393,12 +2383,10 @@ begin
   begin
       Line := Trim(Project.ControlRules[I]);
 
-      if SameText(Line, 'RULE Patterns') or StartsText('RULE Control', Line) then
+      // Skip rules with reserved generated names - rebuilt below
+      if UIntermitDisplay.IsIntermitRuleID(UIntermitDisplay.GetRuleID(Line)) then
       begin
-          Inc(I);
-          while (I < Project.ControlRules.Count) and
-                not StartsText('RULE ', Trim(Project.ControlRules[I])) do
-          Inc(I);
+          I := UIntermitDisplay.RuleBlockEnd(Project.ControlRules, I);
       end
       else
       begin

@@ -48,7 +48,7 @@ implementation
 
 uses
   Fmain, Fmap, Fstatus, Dxsect, Uexport, Uinifile, Uproject, Umap,
-  Ucoords, Uvertex, Uupdate, Dreporting, Ulid, Uinlet;
+  Ucoords, Uvertex, Uupdate, Dreporting, Ulid, Uinlet, UIntermitDisplay;
 
 const
   MSG_READING_PROJECT_DATA = 'Reading project data... ';
@@ -1971,8 +1971,8 @@ begin
     // Check if curve ID is same as for previous line
     ID := TokList[0];
 
-    // Skip auto-generated intermittent demand curves
-    if Pos('_DEMAND_', ID) = 1 then
+    // Skip auto-generated intermittent rating and float-valve curves
+    if UIntermitDisplay.IsIntermitCurveID(ID) then
     begin
       Result := 0;
       Exit;
@@ -3509,6 +3509,7 @@ begin
     Uupdate.UpdateUnits;               // update choice of unit system
     Uupdate.UpdateDefOptions;          // update default analysis options
     Uupdate.UpdateLinkHints;           // update hints used for offsets
+    UIntermitDisplay.RemoveImportedIntermitItems; // drop generated curves/rules
     Project.GetControlRuleNames;       // store control rule names in a list
   end;
 
