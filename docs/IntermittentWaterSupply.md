@@ -127,13 +127,18 @@ through the desired rate at the desired pressure.
 | Property | Value |
 |---|---|
 | Type | `TABULAR/DEPTH` |
-| Curve | a 2-point rating curve: `(0, 0)` and `(0.01, Qdes_consumption)` i.e. the Base Consumption Rate |
+| Curve | `_DEMAND_<JuncID>`, a 2-point rating curve: `(0, 0)` and `(0.01, Base Consumption Rate)` |
 
 A near-vertical rating curve like this makes the outlet discharge the
 (roughly) constant Base Consumption Rate as soon as there's any depth in the
 tank. The outlet's `SETTING` is then driven by the junction's **Consumption
-Pattern** time series through a control rule (see below), which scales that
+Pattern** time series through a control rule (see §6), which scales that
 base rate up/down over time.
+
+**Design note:** v0.4.0-alpha and earlier wrote the withdrawal **Desired Rate**
+into this curve instead of the Base Consumption Rate, so tanks drained at the
+withdrawal rate. Results for intermittent junctions from those versions are
+not comparable with later ones.
 
 ### Leakage Outlet (Junction → Leakage Outfall)
 | Property | Value |
@@ -200,7 +205,15 @@ AND OUTLET <ConsumptionOutlet_2> SETTING = TIMESERIES <Pattern_2>
 ```
 
 This scales each consumption outlet's rating-curve output by its own pattern
-over the course of the simulation.
+over the course of the simulation. Junctions with a blank pattern are left out
+of the rule, so their consumption stays at the Base Consumption Rate.
+
+The pattern must name a time series that exists in the project, otherwise
+SWMM stops the run with an undefined-object error. The property editor helps
+with this: the field lists the project's time series, double-clicking it opens
+the Time Series editor (creating the series if needed), and renaming a time
+series updates every junction that uses it (`Uupdate.UpdateTseriesName`).
+Deleting a time series does **not** clear junction patterns that use it.
 
 ---
 
@@ -225,8 +238,10 @@ control rules, and the curves) refers to the same names:
 
 These prefixes are also how the GUI recognizes a generated object after the
 fact (`IsIntermitGeneratedID`), and how `Uimport.pas` knows to skip reading
-them back in as independent, user-editable objects when a saved project is
-reopened (see next section).
+the generated nodes, outlets and `_DEMAND_` curves back in as independent,
+user-editable objects when a saved project is reopened (see next section).
+The `Control…Curve` curves and the generated control rules are **not**
+skipped on import; see §11.
 
 ---
 
@@ -328,7 +343,10 @@ would keep generating the hydraulic network (storage tank, outlets) while no
 longer generating the rating curve or control rule it depends on — producing
 an outlet that references an undefined curve.
 
-This is now expressed as one predicate used everywhere:
+This is now expressed as one predicate, used by `SyncIntermitObjects` to
+decide which junctions get a generated network. (The curve and control-rule
+writers in `Uexport.pas` still apply their own, slightly different checks;
+aligning them is a follow-up.)
 
 ```pascal
 function JunctionIsIntermittent(N: TNode): Boolean;
@@ -412,7 +430,9 @@ while just browsing the network.
 |---|---|
 | `Uproject.pas` | `JUNCTION_INTERMIT_*` property indices; `MAXNODEPROPS`. |
 | `objprops.txt` | Default values, property-grid field definitions, hints, and units for the junction's intermittent-supply fields. |
-| `Fproped.pas` | Enables/disables the intermittent fields in the property grid based on the toggle. |
+| `Fproped.pas` | Enables/disables the intermittent fields in the property grid based on the toggle; opens the Time Series editor from the Consumption Pattern field and refreshes its list. |
+| `Uedit.pas` | Fills the Consumption Pattern drop-down with the project's time series when a junction is selected. |
+| `Uupdate.pas` | Updates junction Consumption Patterns when a time series is renamed. |
 | `UIntermitDisplay.pas` | Canonical ID builders, qualifying predicate, and `SyncIntermitObjects` (object materialization/pruning). |
 | `Uexport.pas` | Writes the `.inp` file; calls `SyncIntermitObjects`; builds the consumption rating curve, float-valve control curve, and control rules; persists the custom round-trip `[INTERMIT_STORAGE]` section. |
 | `Uimport.pas` | Skips re-reading generated objects by name prefix; reads back the custom `[INTERMIT_STORAGE]` section into the junction's properties. |
@@ -426,7 +446,9 @@ while just browsing the network.
 1. Select a junction, set **Intermittent Demand Node** to `YES`.
 2. Fill in the Pressure Dependent Withdrawal, Storage Tank, Consumption, and
    Leakage fields (and Tank Float Valve Height if the default of `0.9` isn't
-   appropriate for the tank's height or the project's units).
+   appropriate for the tank's height or the project's units). For a
+   Consumption Pattern, pick a time series from the drop-down, or double-click
+   the field to create one; leave it blank for constant consumption.
 3. Turn on **View ▸ Intermittent Nodes** to see the generated storage tank,
    outfalls, and outlets appear on the map near the junction.
 4. Run the simulation (or just save the project) — this regenerates the
@@ -456,3 +478,23 @@ while just browsing the network.
   renaming a *real* object to collide with a reserved ID prefix, or using
   "Convert Object Type" on a generated object, are not specifically guarded
   against.
+- The generated curves and control rules (`_DEMAND_…`, `Control…Curve`,
+  `RULE Patterns`, `RULE Control…`) are written as text at export time, not
+  held as project objects, and are treated inconsistently on reopen:
+  `_DEMAND_` curves are skipped, while `Control…Curve` curves and the rules
+  are imported and appear in the browser / Controls editor. Edits made to
+  them there are discarded on the next save, because the exporter rebuilds
+  them from the junction's properties.
+- To avoid writing those items twice, the exporter drops **any** curve whose
+  name starts with `Control` and ends with `Curve`, and any rule whose name
+  starts with `RULE Control` - including user-created ones such as
+  `ControlPumpCurve` or `RULE ControlPump1`.
+- The intermittent number fields can be left blank in the property editor.
+  A blank value writes an invalid curve or shifts the `[INTERMIT_STORAGE]`
+  columns on reopen. (A blank Consumption Pattern is handled; it is saved as
+  `*`.)
+- Projects saved by v0.4.0-alpha or earlier with a blank Consumption Pattern
+  load with shifted values: the pattern takes the old Leakage Coefficient,
+  the Leakage Coefficient takes the old Leakage Exponent, the Leakage Exponent
+  takes the old Float Valve Height, and the Float Valve Height resets to
+  `0.9`. Clear the pattern and re-enter those values once, then save.
