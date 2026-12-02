@@ -43,7 +43,7 @@ procedure SyncIntermitObjects;
 implementation
 
 uses
-  StrUtils, Ubrowser;
+  StrUtils, Uvertex, Ubrowser;
 
 // ---------------------------------------------------------------------------
 // ID builder
@@ -287,7 +287,8 @@ end;
 
 // ---------------------------------------------------------------------------
 // Estimates a sensible world-coordinate spacing to lay out the synthetic
-// sub-network near its parent junction.
+// sub-network near its parent junction. Only used as a fallback for a
+// junction with no placed neighbours (see LocalSpacing).
 //
 // 1) If at least two junctions are placed far enough apart to measure a
 //    real extent, use a fraction of that spread - this keeps the chain
@@ -373,12 +374,140 @@ begin
 end;
 
 // ---------------------------------------------------------------------------
-// Positions a synthetic node at a (DX, DY) step offset (in multiples of
-// Spacing) from its parent junction, or leaves it unplaced (MISSING) if the
-// junction itself has no map coordinates yet.
+// Layout of a junction's generated nodes: a narrow "V" with its point at the
+// junction. One arm holds the chain junction -> tank -> demand outfall, the
+// other the leakage outfall. The shape is the same for every junction (so
+// users learn to recognise it); only its size and direction change:
+// - size: a fraction of the distance to the junction's nearest other node,
+//   so neighbouring clusters cannot reach each other;
+// - direction: into the widest empty angle between the junction's links,
+//   so the generated nodes do not sit on top of the pipes.
 // ---------------------------------------------------------------------------
+const
+  LAYOUT_HALF_ANGLE        = 20 * Pi / 180; // half the opening of the V
+  LAYOUT_NEIGHBOUR_FRACTION = 0.2;          // arm step / nearest-node distance
+                                            // (demand outfall sits at 2 steps)
+
+// Arm step for junction J: a fraction of the distance to its nearest
+// non-generated node, or DefaultSpacing if it has no placed neighbours.
+function LocalSpacing(J: TNode; const DefaultSpacing: Extended): Extended;
+var
+  T, I : Integer;
+  N    : TNode;
+  D, DMin: Extended;
+begin
+  DMin := -1;
+  for T := JUNCTION to STORAGE do
+    with Project.Lists[T] do
+      for I := 0 to Count - 1 do
+      begin
+        N := TNode(Objects[I]);
+        if (N = J) or (N.X = MISSING) or (N.Y = MISSING) then Continue;
+        D := Sqrt(Sqr(N.X - J.X) + Sqr(N.Y - J.Y));
+        if (D <= 0) or ((DMin >= 0) and (D >= DMin)) then Continue;
+        if IsIntermitGeneratedID(Strings[I]) then Continue;
+        DMin := D;
+      end;
+  if DMin > 0 then Result := LAYOUT_NEIGHBOUR_FRACTION * DMin
+  else Result := DefaultSpacing;
+end;
+
+// Direction (radians) in which link L leaves junction J, taken towards its
+// first bend point next to J or else its other end node. False if L does
+// not connect to J or has no usable direction.
+function LinkAngleAt(L: TLink; J: TNode; out A: Extended): Boolean;
+var
+  V    : PVertex;
+  X, Y : Extended;
+begin
+  Result := False;
+  A := 0;
+  if L.Node1 = L.Node2 then Exit;
+  if L.Node1 = J then
+  begin
+    if L.Node2 = nil then Exit;
+    X := L.Node2.X;  Y := L.Node2.Y;
+    if (L.Vlist <> nil) and (L.Vlist.Vfirst <> nil) then
+    begin
+      X := L.Vlist.Vfirst^.X;  Y := L.Vlist.Vfirst^.Y;
+    end;
+  end
+  else if L.Node2 = J then
+  begin
+    if L.Node1 = nil then Exit;
+    X := L.Node1.X;  Y := L.Node1.Y;
+    if (L.Vlist <> nil) and (L.Vlist.Vfirst <> nil) then
+    begin
+      V := L.Vlist.Vfirst;              // vertices run Node1 -> Node2,
+      while V^.Next <> nil do V := V^.Next;  // so the last is next to J
+      X := V^.X;  Y := V^.Y;
+    end;
+  end
+  else Exit;
+  if (X = MISSING) or (Y = MISSING) then Exit;
+  if (X = J.X) and (Y = J.Y) then Exit;
+  A := ArcTan2(Y - J.Y, X - J.X);
+  Result := True;
+end;
+
+// Direction (radians) of the middle of the widest empty angle between
+// junction J's links (ignoring generated outlets). 0 (east) if it has none.
+function OpenDirection(J: TNode): Extended;
+var
+  Angles : array of Extended;
+  T, I, K, N: Integer;
+  A, Gap, BestGap: Extended;
+begin
+  N := 0;
+  for T := CONDUIT to OUTLET do
+    with Project.Lists[T] do
+      for I := 0 to Count - 1 do
+        if LinkAngleAt(TLink(Objects[I]), J, A)
+        and not IsIntermitGeneratedID(Strings[I]) then
+        begin
+          SetLength(Angles, N + 1);
+          Angles[N] := A;
+          Inc(N);
+        end;
+
+  if N = 0 then
+  begin
+    Result := 0;
+    Exit;
+  end;
+
+  // Sort the angles (a junction has only a few links)
+  for I := 1 to N - 1 do
+  begin
+    A := Angles[I];
+    K := I - 1;
+    while (K >= 0) and (Angles[K] > A) do
+    begin
+      Angles[K + 1] := Angles[K];
+      Dec(K);
+    end;
+    Angles[K + 1] := A;
+  end;
+
+  // Widest gap, starting with the one that wraps round from last to first
+  BestGap := Angles[0] + 2 * Pi - Angles[N - 1];
+  Result  := Angles[N - 1] + BestGap / 2;
+  for I := 1 to N - 1 do
+  begin
+    Gap := Angles[I] - Angles[I - 1];
+    if Gap > BestGap then
+    begin
+      BestGap := Gap;
+      Result  := Angles[I - 1] + Gap / 2;
+    end;
+  end;
+end;
+
+// Places a generated node at distance R and direction Angle (radians) from
+// its junction, or leaves it unplaced (MISSING) if the junction itself has
+// no map coordinates yet.
 procedure PositionSyntheticNode(SynNode, JuncNode: TNode;
-  const Spacing: Extended; const DX, DY: Integer);
+  const R, Angle: Extended);
 begin
   if (JuncNode.X = MISSING) or (JuncNode.Y = MISSING) then
   begin
@@ -387,8 +516,8 @@ begin
   end
   else
   begin
-    SynNode.X := JuncNode.X + DX * Spacing;
-    SynNode.Y := JuncNode.Y + DY * Spacing;
+    SynNode.X := JuncNode.X + R * Cos(Angle);
+    SynNode.Y := JuncNode.Y + R * Sin(Angle);
   end;
 end;
 
@@ -470,6 +599,7 @@ var
   WOutlet, LOutlet, COutlet          : TLink;
   StorArea, DesiredRate, DesiredPressure,
   MinPressure, Coeff                 : Single;
+  Step, Theta                        : Extended;
 begin
   JuncID := String(N.ID);
   BuildIntermitIDs(JuncID, StorageID, OutfallID, LkOutfallID,
@@ -486,6 +616,15 @@ begin
   StorArea := 0;
   Uutils.GetSingle(N.Data[JUNCTION_INTERMIT_STOR_AREA_INDEX], StorArea);
 
+  // Size and direction of the "V" the generated nodes are laid out in
+  Step := Spacing;
+  Theta := 0;
+  if (N.X <> MISSING) and (N.Y <> MISSING) then
+  begin
+    Step  := LocalSpacing(N, Spacing);
+    Theta := OpenDirection(N);
+  end;
+
   // --- Storage tank (functional shape, constant area = Atank) ---
   StorNode := FindOrCreateNode(STORAGE, StorageID);
   StorNode.Data[NODE_INVERT_INDEX]             := N.Data[NODE_INVERT_INDEX];
@@ -497,7 +636,7 @@ begin
   StorNode.Data[STORAGE_COEFF2_INDEX]          := '0';
   StorNode.Data[STORAGE_COEFF0_INDEX]          := Format('%.4f', [StorArea]);
   StorNode.Data[STORAGE_EVAP_FACTOR_INDEX]     := '0';
-  PositionSyntheticNode(StorNode, N, Spacing, 1, 0);
+  PositionSyntheticNode(StorNode, N, Step, Theta + LAYOUT_HALF_ANGLE);
 
   // --- Demand outfall (end of the consumption outlet) ---
   OutfallNode := FindOrCreateNode(OUTFALL, OutfallID);
@@ -505,7 +644,7 @@ begin
   OutfallNode.Data[OUTFALL_TYPE_INDEX]      := 'FREE';
   OutfallNode.Data[OUTFALL_TIDE_GATE_INDEX] := 'NO';
   OutfallNode.Data[OUTFALL_ROUTETO_INDEX]   := '';
-  PositionSyntheticNode(OutfallNode, N, Spacing, 2, 0);
+  PositionSyntheticNode(OutfallNode, N, 2 * Step, Theta + LAYOUT_HALF_ANGLE);
 
   // --- Leakage outfall (end of the leakage outlet) ---
   LkOutfallNode := FindOrCreateNode(OUTFALL, LkOutfallID);
@@ -513,7 +652,7 @@ begin
   LkOutfallNode.Data[OUTFALL_TYPE_INDEX]      := 'FREE';
   LkOutfallNode.Data[OUTFALL_TIDE_GATE_INDEX] := 'NO';
   LkOutfallNode.Data[OUTFALL_ROUTETO_INDEX]   := '';
-  PositionSyntheticNode(LkOutfallNode, N, Spacing, 0, 1);
+  PositionSyntheticNode(LkOutfallNode, N, Step, Theta - LAYOUT_HALF_ANGLE);
 
   // --- Withdrawal outlet: Junction -> Storage tank ---
   DesiredRate := 0; DesiredPressure := 0; MinPressure := 0; Coeff := 0;

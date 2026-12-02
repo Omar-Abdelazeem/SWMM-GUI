@@ -320,8 +320,8 @@ the storage tank, both outfalls, and all three outlets, populating their
 and float-valve control curve (`SyncJunctionCurves`, added to
 `Project.Lists[RATINGCURVE/CONTROLCURVE]` and written by the normal
 `ExportCurves`), and gives them real map
-coordinates (a small offset from the junction, auto-scaled to the project's
-extent — see §8.4). It also removes any previously generated objects that no
+coordinates (a small "V" beside the junction, sized and aimed from its
+neighbours and links — see §8.5). It also removes any previously generated objects that no
 longer apply (junction deleted, renamed, or no longer intermittent).
 
 Because these are now ordinary project objects:
@@ -417,15 +417,48 @@ follow-up if they turn out to matter in practice.)
 ### 8.5 Placement of the generated objects
 
 Since the generated nodes need real map coordinates (not just pixel offsets),
-`SyncIntermitObjects` (`GetIntermitSpacing`) estimates a sensible spacing and
-lays the chain out around the junction: storage tank one step east, demand
-outfall two steps east, leakage outfall one step north. If the junction
-itself has no coordinates yet, its generated objects are left unplaced too
-(consistent with how any other node with missing coordinates is treated
-elsewhere in the GUI).
+`SyncIntermitObjects` lays them out around each junction in a narrow "V"
+(40° opening) with its point at the junction (shown pointing north; the
+direction varies):
 
-The spacing itself is chosen with a fallback chain, because a single
-heuristic breaks down in different common situations:
+```
+        D
+         \          D = demand outfall, T = storage tank,
+          T   L     L = leakage outfall
+           \ /
+  ----------J----------  (the junction's own pipes)
+```
+
+- **Same shape everywhere.** One arm is always junction → tank → demand
+  outfall, the other (clockwise from it) always the leakage outfall, so the
+  cluster is recognisable without reading IDs. Only its size and direction
+  change.
+- **Direction** (`OpenDirection`): the V points into the middle of the
+  widest empty angle between the junction's own links (each link's direction
+  is taken towards its first bend point next to the junction, else its other
+  node; generated outlets are ignored, as are links that loop back to the
+  junction or whose far end or bend point has no coordinates or sits exactly
+  on the junction). A junction at the end of a pipe points straight away
+  from it; a junction with no links points east.
+- **Size** (`LocalSpacing`): one arm step is 20% of the distance to the
+  junction's nearest other node (generated nodes, and nodes at exactly the
+  junction's position, excluded). The tank and
+  leakage outfall sit one step out and the demand outfall two steps out, so
+  a cluster never reaches more than 40% of the way to its nearest neighbour
+  and neighbouring clusters cannot overlap.
+
+The layout is recomputed whenever `SyncIntermitObjects` runs (on open,
+save/run, and when View ▸ Intermittent Nodes is turned on), so after adding
+a pipe or moving a node it can be briefly out of date.
+
+If the junction itself has no coordinates yet, its generated objects are
+left unplaced too (consistent with how any other node with missing
+coordinates is treated elsewhere in the GUI).
+
+A junction with no placed neighbours (e.g. the only junction in a new
+project) has no distance to measure, so its step falls back to a
+project-wide estimate (`GetIntermitSpacing`), chosen with a fallback chain
+because a single heuristic breaks down in different common situations:
 
 1. **Spread of the project's junctions** - if at least two are placed far
    enough apart to measure a real extent, use 6% of their bounding-box
@@ -466,7 +499,7 @@ while just browsing the network.
 | `Uedit.pas` | Fills the Consumption Pattern drop-down with the project's time series when a junction is selected. |
 | `Uupdate.pas` | Updates junction Consumption Patterns when a time series is renamed. |
 | `Dcurve.pas` / `GridEdit.pas` | `SetReadOnly` / `ReadOnly`: view-only Curve Editor for the generated curves; the editor rejects reserved `_DEMAND_` / `_CTRL_` names for user curves. |
-| `UIntermitDisplay.pas` | Canonical ID builders and reserved name prefixes for generated objects, curves and rules; qualifying predicate; `SyncIntermitObjects` (object materialization/pruning); `RemoveImportedIntermitItems` (drops generated and legacy curves/rules after a file is read). |
+| `UIntermitDisplay.pas` | Canonical ID builders and reserved name prefixes for generated objects, curves and rules; qualifying predicate; `SyncIntermitObjects` (object materialization/pruning, map layout via `LocalSpacing` / `OpenDirection`); `RemoveImportedIntermitItems` (drops generated and legacy curves/rules after a file is read). |
 | `Uexport.pas` | Writes the `.inp` file; calls `SyncIntermitObjects` (which now also builds the consumption rating and float-valve control curves, written by the normal `ExportCurves`); builds the control rules; persists the custom round-trip `[INTERMIT_STORAGE]` section. |
 | `Uimport.pas` | Skips re-reading generated objects and curves by name prefix; calls `RemoveImportedIntermitItems` after reading; reads back the custom `[INTERMIT_STORAGE]` section into the junction's properties. |
 | `Umap.pas` | Draws the generated objects like any other node/link; hides them when the View option is off; retired `DrawIntermitStorOverlay`. |
