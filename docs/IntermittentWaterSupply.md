@@ -89,7 +89,7 @@ These fields live on the junction's property sheet, grouped under headings
 | | Tank Area | m² | Storage Tank | Tank's (constant) surface area. |
 | | Initial Depth | m | Storage Tank | Starting water depth in the tank. |
 | Consumption | Base Consumption Rate | flow | Consumption Outlet rating curve | The customer's steady demand rate. |
-| | Consumption Pattern | — | Consumption Outlet setting | Name of a Time Series that scales consumption over time. |
+| | Consumption Pattern | — | Consumption Outlet setting | Name of a Time Series that scales consumption over time. Optional; saved as `*` in `[INTERMIT_STORAGE]` when blank so the columns after it stay aligned. |
 | Leakage | Leakage Coefficient `A` | varies | Leakage Outlet | Coefficient in `Leakage = A·Q^B`. |
 | | Leakage Exponent `B` | — | Leakage Outlet | Exponent in `Leakage = A·Q^B`. |
 | Float Valve | Tank Float Valve Height | m | Float-valve control curve | Depth in the tank above which withdrawal is throttled, mimicking a float valve. Default `0.9` (see §5). |
@@ -452,11 +452,6 @@ while just browsing the network.
   priority / not required for a first version) is still not implemented:
   today, a junction with the toggle on but all three tank fields at `0`
   generates no network at all.
-- `Uimport.ReadIntermitStorageData`'s length check (`Ntoks < 8`) is slightly
-  looser than the 12-13 fields it actually reads; a hand-edited or corrupted
-  `[INTERMIT_STORAGE]` line with between 8 and 11 tokens could raise an
-  index-out-of-range error. Pre-existing, unrelated to this feature's design,
-  and not touched here.
 - Generated objects are protected from editing (§8.4) and deletion, but
   renaming a *real* object to collide with a reserved ID prefix, or using
   "Convert Object Type" on a generated object, are not specifically guarded

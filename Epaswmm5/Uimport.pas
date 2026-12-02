@@ -2908,14 +2908,17 @@ end;
 function ReadIntermitStorageData: Integer;
 //-----------------------------------------------------------------------------
 // Reads intermittent storage data from the custom [INTERMIT_STORAGE] section.
-// Format: JunctionID  Volume  Height
+// Format: JunctionID followed by the 11 intermittent junction fields (see
+// Uexport.ExportIntermitStorSection) and an optional float valve height.
+// A '*' in the consumption pattern column means no pattern.
 // Finds the matching junction and restores the property values.
 //-----------------------------------------------------------------------------
 var
   aNode : TNode;
   ID    : String;
 begin
-  if Ntoks < 8 then
+  // ID plus 11 required fields (float valve height is optional)
+  if Ntoks < 12 then
   begin
     Result := ErrMsg(ITEMS_ERR, '');
     Exit;
@@ -2947,7 +2950,9 @@ begin
   aNode.Data[JUNCTION_INTERMIT_STOR_HT_INDEX]  := TokList[6];
   aNode.Data[JUNCTION_INTERMIT_STOR_INIT_DEPTH_INDEX]  := TokList[7];
   aNode.Data[JUNCTION_CONSUMPTION_BASE_RATE]  := TokList[8];
-  aNode.Data[JUNCTION_CONSUMPTION_PATTERN]  := TokList[9];
+  if TokList[9] = '*'
+  then aNode.Data[JUNCTION_CONSUMPTION_PATTERN] := ''
+  else aNode.Data[JUNCTION_CONSUMPTION_PATTERN] := TokList[9];
   aNode.Data[JUNCTION_LEAKAGE_COEFFICIENT_INDEX]  := TokList[10];
   aNode.Data[JUNCTION_LEAKAGE_EXPONENT_INDEX]  := TokList[11];
 

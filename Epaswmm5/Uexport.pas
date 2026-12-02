@@ -940,6 +940,7 @@ var
   N               : TNode;
   isIntermittent  : Boolean;
   HasAny          : Boolean;
+  Pattern         : String;
 
 begin
   HasAny := CheckIntermitJunction;
@@ -1003,6 +1004,11 @@ begin
 
       if not isIntermittent then Continue;
 
+      // An empty pattern would leave a blank column and shift the
+      // remaining fields left on re-import, so write '*' as a placeholder.
+      Pattern := Trim(N.Data[JUNCTION_CONSUMPTION_PATTERN]);
+      if Pattern = '' then Pattern := '*';
+
       Line := Format(
         '%-*s %-*s %-*s %-*s %-*s %-*s %-*s %-*s %-*s %-*s %-*s %-*s %-*s',
         [
@@ -1015,7 +1021,7 @@ begin
           -COL7, N.Data[JUNCTION_INTERMIT_STOR_HT_INDEX],
           -COL8, N.Data[JUNCTION_INTERMIT_STOR_INIT_DEPTH_INDEX],
           -COL9, N.Data[JUNCTION_CONSUMPTION_BASE_RATE],
-          -COL10, N.Data[JUNCTION_CONSUMPTION_PATTERN],
+          -COL10, Pattern,
           -COL11, N.Data[JUNCTION_LEAKAGE_COEFFICIENT_INDEX],
           -COL12, N.Data[JUNCTION_LEAKAGE_EXPONENT_INDEX],
           -COL13, N.Data[JUNCTION_INTERMIT_FLOAT_VALVE_HT_INDEX]
