@@ -45,6 +45,7 @@ procedure UpdateObjectLength(const ObjType: Integer; const Index: Integer);
 procedure UpdateNodeColor(const Ntype: Integer; const Index: Integer;
           K: Integer);
 procedure UpdateNodeName(const OldName: String; const NewName: String);
+procedure UpdateJunctionPatternName(const OldName: String; const NewName: String);
 
 procedure UpdatePatternName(const OldName: String; const NewName: String);
 procedure UpdatePollutName(const OldName: String; const NewName: String);
@@ -103,6 +104,11 @@ begin
   LANDUSE:    UpdateLanduseName(OldName, '');
   PATTERN:    UpdatePatternName(OldName, '');
   LID:        Ulid.UpdateLIDName(OldName, '');
+
+  // Only junction Consumption Patterns are cleared: other references to a
+  // deleted time series are kept, as in standard SWMM. A pattern naming a
+  // missing series would stop the run with an undefined-object error.
+  TIMESERIES: UpdateJunctionPatternName(OldName, '');
   end;
 end;
 
@@ -235,12 +241,7 @@ begin
       if SameText(Data[OUTFALL_TIME_SERIES_INDEX], OldName) then
         Data[OUTFALL_TIME_SERIES_INDEX] := NewName;
   end;
-  for J := 0 to Project.Lists[JUNCTION].Count - 1 do
-  begin
-    with Project.GetNode(JUNCTION, J) do
-      if SameText(Data[JUNCTION_CONSUMPTION_PATTERN], OldName) then
-        Data[JUNCTION_CONSUMPTION_PATTERN] := NewName;
-  end;
+  UpdateJunctionPatternName(OldName, NewName);
   for I := JUNCTION to STORAGE do
   begin
     for J := 0 to Project.Lists[I].Count - 1 do
@@ -253,6 +254,23 @@ begin
           StringReplace(S, OldName, NewName, [rfIgnoreCase]);
       end;
     end;
+  end;
+end;
+
+
+procedure UpdateJunctionPatternName(const OldName: String; const NewName: String);
+//-----------------------------------------------------------------------------
+//  Replaces junction Consumption Patterns (intermittent supply) that name
+//  time series OldName with NewName ('' when the series is deleted).
+//-----------------------------------------------------------------------------
+var
+  J: Integer;
+begin
+  for J := 0 to Project.Lists[JUNCTION].Count - 1 do
+  begin
+    with Project.GetNode(JUNCTION, J) do
+      if SameText(Trim(Data[JUNCTION_CONSUMPTION_PATTERN]), OldName) then
+        Data[JUNCTION_CONSUMPTION_PATTERN] := NewName;
   end;
 end;
 

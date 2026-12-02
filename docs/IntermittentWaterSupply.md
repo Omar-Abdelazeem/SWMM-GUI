@@ -213,7 +213,12 @@ SWMM stops the run with an undefined-object error. The property editor helps
 with this: the field lists the project's time series, double-clicking it opens
 the Time Series editor (creating the series if needed), and renaming a time
 series updates every junction that uses it (`Uupdate.UpdateTseriesName`).
-Deleting a time series does **not** clear junction patterns that use it.
+Deleting a time series clears the Consumption Pattern of every junction that
+used it (`Uupdate.RemoveName` → `UpdateJunctionPatternName`), so those
+junctions fall back to constant consumption at the Base Consumption Rate, and
+the generated rules are rebuilt straight away. (Other references to a deleted
+time series, e.g. from rain gauges or outfalls, are kept as in standard
+SWMM.)
 
 ---
 
@@ -548,7 +553,7 @@ while just browsing the network.
 | `objprops.txt` | Default values, property-grid field definitions, hints, and units for the junction's intermittent-supply fields. |
 | `Fproped.pas` | Enables/disables the intermittent fields in the property grid based on the toggle; opens the Time Series editor from the Consumption Pattern field and refreshes its list. |
 | `Uedit.pas` | Fills the Consumption Pattern drop-down with the project's time series when a junction is selected. |
-| `Uupdate.pas` | Updates junction Consumption Patterns when a time series is renamed. |
+| `Uupdate.pas` | Updates junction Consumption Patterns when a time series is renamed, and clears them when it is deleted. |
 | `Dcurve.pas` / `GridEdit.pas` | `SetReadOnly` / `ReadOnly`: view-only Curve Editor for the generated curves; the editor rejects reserved `_DEMAND_` / `_CTRL_` names for user curves. |
 | `Dcontrol.pas` / `Uproject.pas` | `ShowGeneratedRules`: read-only Control Rules editor for the generated rules; `TProject.GeneratedRules` and `GetControlRuleNames` (user rules, then generated). |
 | `UIntermitDisplay.pas` | Canonical ID builders and reserved name prefixes for generated objects, curves and rules; qualifying predicate; `SyncIntermitObjects` (object materialization/pruning, map layout via `LocalSpacing` / `OpenDirection`); `SyncIntermitJunction` and the `RefreshIntermitAfter...` helpers (live update after edits); `RemoveImportedIntermitItems` (drops generated and legacy curves/rules after a file is read). |

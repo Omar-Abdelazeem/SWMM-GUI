@@ -294,10 +294,12 @@ begin
   // Update the Browser's controls
   BrowserUpdate(ObjType, Project.CurrentItem[ObjType]);
 
-  // Remove a deleted junction's generated intermittent-supply objects
-  // (after BrowserUpdate, which moves the map highlight off the deleted
-  // junction before the map is redrawn)
-  if ObjType = JUNCTION then UIntermitDisplay.RefreshIntermitAfterNetworkEdit;
+  // Remove a deleted junction's generated intermittent-supply objects, or
+  // the rules for a deleted Consumption Pattern time series (after
+  // BrowserUpdate, which moves the map highlight off a deleted junction
+  // before the map is redrawn)
+  if ObjType in [JUNCTION, TIMESERIES] then
+    UIntermitDisplay.RefreshIntermitAfterNetworkEdit;
 
   // Update change flags (SetChangeFlags sees if a new analysis is needed)
   if ObjType = MAPLABEL then Uglobals.HasChanged := True
