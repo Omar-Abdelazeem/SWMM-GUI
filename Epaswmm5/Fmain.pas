@@ -57,7 +57,7 @@ const
   MSG_NO_BACKDROP = 'Could not find backdrop file ';
   MSG_FIND_BACKDROP = '. Do you want to search for it?';
 
-  TXT_MAIN_CAPTION = 'SWMM 5.2';
+  TXT_MAIN_CAPTION = 'SWMM 5.2 (ISWMM ' + Uglobals.ISWMM_VERSION + ')';
   TXT_STATUS_REPORT = 'Status Report';
   TXT_SAVE_CHANGES = 'Save changes made to current project?';
   TXT_SAVE_RESULTS = 'Save current simulation results?';

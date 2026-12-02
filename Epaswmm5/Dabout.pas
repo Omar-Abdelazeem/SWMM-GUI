@@ -51,6 +51,9 @@ implementation
 
 {$R *.DFM}
 
+uses
+  Uglobals;
+
 const
 
 Description1 =
@@ -85,7 +88,8 @@ Disclaimer =
 
 procedure TAboutBoxForm.FormCreate(Sender: TObject);
 begin
-  Label4.Caption := 'Storm Water Management Model'#10'Version 5.2';
+  Label4.Caption := 'Storm Water Management Model'#10'Version 5.2 (ISWMM ' +
+    Uglobals.ISWMM_VERSION + ')';
 
 {$IFDEF WIN64}
   Label6.Caption := '64-bit Edition';
@@ -95,6 +99,9 @@ begin
   '<a href="https://www.epa.gov/water-research/storm-water-management-model-swmm">www.epa.gov/swmm</a>';
   LinkLabel1.Hint := 'https://www.epa.gov/water-research/storm-water-management-model-swmm';
   Memo1.Lines.Add(Disclaimer);
+  Memo2.Lines.Add('ISWMM ' + Uglobals.ISWMM_VERSION +
+    ' adds Intermittent Water Supply modelling to EPA SWMM 5.2.');
+  Memo2.Lines.Add('');
   Memo2.Lines.Add(Description1);
   Memo2.Lines.Add('');
   Memo2.Lines.Add(Description2);

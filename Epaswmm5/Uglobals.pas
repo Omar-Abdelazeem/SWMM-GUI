@@ -32,6 +32,12 @@ type
 const
 
 //------------------
+// ISWMM fork version (update for each release). Shown in the main window
+// title and the About box so a build can be identified.
+//------------------
+  ISWMM_VERSION = '0.6.1-alpha';
+
+//------------------
 // Object categories
 //------------------
   TXT_SUBCATCH = 'Subcatch';
