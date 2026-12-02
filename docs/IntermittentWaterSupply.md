@@ -161,8 +161,8 @@ not comparable with later ones.
 
 Real tanks have a float valve: once the tank is nearly full, inflow throttles
 down to a trickle rather than stopping abruptly. This is reproduced with a
-control rule plus a purpose-built control curve, both regenerated every time
-the project is exported:
+control rule plus a purpose-built control curve, both regenerated from the
+junction's properties (see §8.2 for when):
 
 ```
 RULE _IS_Ctrl_<JuncID>
@@ -243,9 +243,11 @@ fact (`IsIntermitGeneratedID` for nodes and outlets, `IsIntermitCurveID`
 and `IsIntermitRuleID` for curves and rules), and how `Uimport.pas` knows to skip reading
 the generated nodes, outlets and curves back in as independent,
 user-editable objects when a saved project is reopened (see next section).
-Generated control rules are removed right after the file is read
-(`UIntermitDisplay.RemoveImportedIntermitItems`), so they never appear in the
-Control Rules editor. Only these reserved names are treated as generated, so
+Generated control rules are removed from the user's rules right after the
+file is read (`UIntermitDisplay.RemoveImportedIntermitItems`) and rebuilt into
+a separate list (`Project.GeneratedRules`, see §8.4), so they never mix with
+the user's rules in the Control Rules editor. Only these reserved names are
+treated as generated, so
 user curves and rules with similar names (e.g. `ControlPumpCurve`) are kept.
 
 **Design note:** v0.4.0-alpha and earlier named the float-valve curve
@@ -330,9 +332,9 @@ objects straight away, without a save:
 
 | Action | Update |
 |---|---|
-| Change a junction property in the Property Editor (including X/Y) | `SyncIntermitJunction` rebuilds (or removes) only that junction's objects and curves |
+| Change a junction property in the Property Editor (including X/Y) | `SyncIntermitJunction` rebuilds (or removes) only that junction's objects and curves, then rebuilds the generated control rules (the pattern rule covers all junctions) |
 | Drag a junction on the map (on mouse release) | same, for the dragged junction |
-| Rename a junction, delete one, or group-delete nodes | full `SyncIntermitObjects` (also removes objects left under the old name) |
+| Rename a junction, delete one, or group-delete nodes | full `SyncIntermitObjects` (objects, curves and rules; also removes objects left under the old name) |
 
 The map is redrawn afterwards if View ▸ Intermittent Nodes is on (edits,
 drags, renames and deletes go through `RefreshIntermitAfterJunctionEdit` /
@@ -394,9 +396,9 @@ longer generating the rating curve or control rule it depends on — producing
 an outlet that references an undefined curve.
 
 This is now expressed as one predicate, used by `SyncIntermitObjects` to
-decide which junctions get a generated network and curves. (The control-rule
-writers in `Uexport.pas` still apply their own, slightly different checks;
-aligning them is a follow-up.)
+decide which junctions get a generated network, curves and control rules
+(`BuildGeneratedRules`; the float-valve rule and control curve additionally
+need the tank to be taller than the float valve).
 
 ```pascal
 function JunctionIsIntermittent(N: TNode): Boolean;
@@ -412,7 +414,7 @@ Since the junction's properties are the real source of truth and the
 generated network is just their "compiled" form (§8.2), a user editing or
 deleting a generated object directly would be misleading — any such change
 would simply be overwritten (or recreated) the next time they are synced
-(§8.2). To make that clear instead of surprising, two guards were added:
+(§8.2). To make that clear instead of surprising, the following guards were added:
 
 - **Property Editor**: `PropEdit.TPropEdit` gained a `ReadOnlyOverride`
   property that forces every row read-only (visually and behaviorally)
@@ -427,6 +429,19 @@ would simply be overwritten (or recreated) the next time they are synced
   description and data grid (`TGridEditFrame.ReadOnly`) can't be edited, Load
   is disabled and OK is replaced by Close; View (plot) and Save still work.
   The description reads "Generated from junction <J> (Intermittent Supply)".
+- **Control Rules**: every sync rebuilds the generated rules
+  (`UIntermitDisplay.BuildGeneratedRules`) into `Project.GeneratedRules`,
+  kept apart from the user's `Project.ControlRules`.
+  `TProject.GetControlRuleNames` lists the user's rules first, then the
+  generated ones, under Hydraulics ▸ Controls. `Uedit.EditControls` opens a
+  generated rule (reserved `_IS_` name) by rebuilding the generated rules
+  (so they are current even if, say, a time series was just renamed) and
+  calling `TControlsForm.ShowGeneratedRules`: the editor shows only the generated
+  rules, read-only and greyed, titled *Generated Control Rules
+  (read-only)*, with a status-bar note to edit the junctions instead, and
+  only a Close button. Opening one of the user's rules shows only the user's
+  rules, editable as before. `Uexport.ExportControls` writes the user's
+  rules, then the generated ones.
 - **Deletion**: `Ubrowser.BrowserDeleteObject` (the single routine behind both
   the Browser's Delete button and the map's Delete key) now checks the same
   predicate (and `IsIntermitCurveID` for curves) first and, if the selected
@@ -531,8 +546,9 @@ while just browsing the network.
 | `Uedit.pas` | Fills the Consumption Pattern drop-down with the project's time series when a junction is selected. |
 | `Uupdate.pas` | Updates junction Consumption Patterns when a time series is renamed. |
 | `Dcurve.pas` / `GridEdit.pas` | `SetReadOnly` / `ReadOnly`: view-only Curve Editor for the generated curves; the editor rejects reserved `_DEMAND_` / `_CTRL_` names for user curves. |
+| `Dcontrol.pas` / `Uproject.pas` | `ShowGeneratedRules`: read-only Control Rules editor for the generated rules; `TProject.GeneratedRules` and `GetControlRuleNames` (user rules, then generated). |
 | `UIntermitDisplay.pas` | Canonical ID builders and reserved name prefixes for generated objects, curves and rules; qualifying predicate; `SyncIntermitObjects` (object materialization/pruning, map layout via `LocalSpacing` / `OpenDirection`); `SyncIntermitJunction` and the `RefreshIntermitAfter...` helpers (live update after edits); `RemoveImportedIntermitItems` (drops generated and legacy curves/rules after a file is read). |
-| `Uexport.pas` | Writes the `.inp` file; calls `SyncIntermitObjects` (which now also builds the consumption rating and float-valve control curves, written by the normal `ExportCurves`); builds the control rules; persists the custom round-trip `[INTERMIT_STORAGE]` section. |
+| `Uexport.pas` | Writes the `.inp` file; calls `SyncIntermitObjects` (which now also builds the consumption rating and float-valve control curves, written by the normal `ExportCurves`, and the generated control rules, written after the user's rules by `ExportControls`); persists the custom round-trip `[INTERMIT_STORAGE]` section. |
 | `Uimport.pas` | Skips re-reading generated objects and curves by name prefix; calls `RemoveImportedIntermitItems` after reading; reads back the custom `[INTERMIT_STORAGE]` section into the junction's properties. |
 | `Umap.pas` | Draws the generated objects like any other node/link; hides them when the View option is off; retired `DrawIntermitStorOverlay`. |
 | `Fmain.pas` | Hooks `SyncIntermitObjects` into project-open and the **View ▸ Intermittent Nodes** toggle. |
@@ -578,9 +594,6 @@ while just browsing the network.
   renaming a *real* object to collide with a reserved ID prefix, or using
   "Convert Object Type" on a generated object, are not specifically guarded
   against.
-- The generated control rules are written as text at export time and are
-  not shown anywhere in the GUI; they can only be seen in the saved `.inp`
-  file. A read-only view of them is planned.
 - The generated rating curves also appear in the Curve drop-down of
   user-created outlets.
 - Projects saved by v0.4.0-alpha or earlier with a blank Consumption Pattern

@@ -783,6 +783,9 @@ type
     PollutNames  : TStringList;       // Pollutant names
     PollutUnits  : TStringList;       // Pollutant units
     ControlRules : TStringList;       // Pump/regulator controls
+    GeneratedRules: TStringList;      // Rules generated from intermittent-
+                                      // supply junctions (read-only; see
+                                      // UIntermitDisplay)
     IfaceFiles   : TStringList;       // Interface file specs
     Events       : TStringList;       // Routing event periods
     Options      : TOptions;          // Analysis options
@@ -873,6 +876,7 @@ begin
   PollutNames  := TStringlist.Create;
   PollutUnits  := TStringlist.Create;
   ControlRules := TStringlist.Create;
+  GeneratedRules := TStringlist.Create;
   IfaceFiles   := TStringlist.Create;
   Events       := TStringList.Create;
   Options      := TOptions.Create;
@@ -895,6 +899,7 @@ begin
   PollutNames.Free;
   PollutUnits.Free;
   ControlRules.Free;
+  GeneratedRules.Free;
   IfaceFiles.Free;
   Events.Free;
   Options.Free;
@@ -1140,6 +1145,7 @@ begin
   // Clear all remaining project data
   Title := '';
   ControlRules.Clear;
+  GeneratedRules.Clear;
   ProfileNames.Clear;
   ProfileLinks.Clear;
   IfaceFiles.Clear;
@@ -1150,24 +1156,33 @@ end;
 
 procedure TProject.GetControlRuleNames;
 //-----------------------------------------------------------------------------
-//  Places the name of each control rule in the Lists[CONTROL] stringlist.
+//  Places the name of each control rule in the Lists[CONTROL] stringlist:
+//  the user's rules first, then the generated (read-only) ones.
 //-----------------------------------------------------------------------------
 var
-  I: Integer;
   K: Integer;
-  S: String;
+
+  procedure AddRuleNames(Rules: TStringList);
+  var
+    J: Integer;
+    S: String;
+  begin
+    for J := 0 to Rules.Count-1 do
+    begin
+      S := Trim(Rules[J]);
+      if Pos('RULE', UpperCase(S)) = 1 then
+      begin
+        Delete(S, 1, 4);
+        Lists[CONTROL].Add(Trim(S));
+      end;
+    end;
+  end;
+
 begin
   K := CurrentItem[CONTROL];
   Lists[CONTROL].Clear;
-  for I := 0 to ControlRules.Count-1 do
-  begin
-    S := Trim(ControlRules[I]);
-    if Pos('RULE', UpperCase(S)) = 1 then
-    begin
-      Delete(S, 1, 4);
-      Lists[CONTROL].Add(Trim(S));
-    end;
-  end;
+  AddRuleNames(ControlRules);
+  AddRuleNames(GeneratedRules);
   if Lists[CONTROL].Count = 0 then CurrentItem[CONTROL] := -1
   else if K > Lists[CONTROL].Count - 1 then
     CurrentItem[CONTROL] := Lists[CONTROL].Count - 1

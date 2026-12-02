@@ -2099,49 +2099,6 @@ begin
     end;
 end;
 
-function BuildFloatValveControlRule(Nodes: TStringList): TStringList;
-var
-  I: Integer;
-  N: TNode;
-  First: Boolean;
-  JuncID, StorageID, OutletID, CurveID: String;
-  OutfallID, LkOutfallID, LOutletID, COutletID, RatingCurveID: String;
-  HTank: Single;
-  HFloat: Single;
-begin
-  Result := TStringList.Create;
-  First := True;
-
-  For I := 0 to Nodes.Count - 1 do
-  begin
-     N := TNode(TStringList(Nodes).Objects[I]);
-     if N = nil then Continue;
-
-     if not SameText(Trim(N.Data[JUNCTION_INTERMITTENT_TOGGLE_INDEX]), 'YES') then
-      Continue;
-
-     HTank := 0;
-     Uutils.GetSingle(N.Data[JUNCTION_INTERMIT_STOR_HT_INDEX], HTank);
-
-     HFloat := UIntermitDisplay.DEFAULT_FLOAT_VALVE_HT;
-     Uutils.GetSingle(N.Data[JUNCTION_INTERMIT_FLOAT_VALVE_HT_INDEX], HFloat);
-     if HTank <= HFloat then Continue;
-
-     JuncID := String(N.ID);
-     UIntermitDisplay.BuildIntermitIDs(JuncID, StorageID, OutfallID,
-       LkOutfallID, OutletID, LOutletID, COutletID);
-     UIntermitDisplay.BuildIntermitCurveIDs(JuncID, RatingCurveID, CurveID);
-
-     if not First then Result.add('');
-     First := False;
-
-     Result.Add('RULE ' + UIntermitDisplay.BuildFloatValveRuleID(JuncID));
-     Result.Add('IF NODE ' + StorageID + ' DEPTH >= ' + Format('%.4g', [HFloat]));
-     Result.Add('THEN OUTLET ' + OutletID + ' SETTING = CURVE ' + CurveID);
-     
-  end;
-end;
-
 procedure ExportCurves(S: TStringlist);
 //-----------------------------------------------------------------------------
 var
@@ -2187,113 +2144,45 @@ begin
 end;
 
 
-function BuildOutletControlRule(
-  Nodes: TStringList
-): TStringList;
-var
-  I: Integer;
-  N: TNode;
-  First: Boolean;
-  JuncID, COutletID, Pattern: String;
-  StorageID, OutfallID, LkOutfallID, WOutletID, LOutletID: String;
-begin
-  Result := TStringList.Create;
-  First := True;
-
-  for I := 0 to Nodes.Count - 1 do
-  begin
-
-    N := TNode(TStringList(Nodes).Objects[I]);
-    if N = nil then Continue;
-
-    if not sameText(Trim(N.Data[JUNCTION_INTERMITTENT_TOGGLE_INDEX]), 'YES') then
-      Continue;
-
-    Pattern := Trim(N.Data[JUNCTION_CONSUMPTION_PATTERN]);
-    if Pattern = '' then Continue;
-
-    if N.Data[JUNCTION_INTERMITTENT_TOGGLE_INDEX] = 'NO' then
-      Continue;
-
-    Pattern := Trim(N.Data[JUNCTION_CONSUMPTION_PATTERN]);
-    if Pattern = '' then Continue;
-
-    JuncID := String(N.ID);
-    UIntermitDisplay.BuildIntermitIDs(JuncID, StorageID, OutfallID,
-      LkOutfallID, WOutletID, LOutletID, COutletID);
-
-    if First then
-    begin
-      Result.Add('RULE ' + UIntermitDisplay.PATTERN_RULE_ID);
-      Result.Add('IF SIMULATION TIME > 0');
-      Result.Add('THEN OUTLET ' + COutletID + ' SETTING = TIMESERIES ' + Pattern);
-      First := False;
-    end
-    else
-    begin
-      Result.Add(
-        'AND OUTLET ' + COutletID +
-        ' SETTING = TIMESERIES ' + Pattern
-      );
-    end;
-  end;
-end;
-
 procedure ExportControls(S: TStringlist);
 //-----------------------------------------------------------------------------
+// Writes the user's control rules, then the rules generated from the
+// intermittent-supply junctions (built by UIntermitDisplay when the project
+// is synced at the start of ExportProject).
+//-----------------------------------------------------------------------------
 var
-  AutoRules: TStringList;
-  FloatValveRules:   TStringList;
-  HasIntermitStor: Boolean;
   I: Integer;
-  Line: String;
+  HasUserRules: Boolean;
 begin
-  HasIntermitStor := CheckIntermitJunction();
-  if (Project.ControlRules.Count = 0) and (not HasIntermitStor) then Exit;
+  if (Project.ControlRules.Count = 0) and (Project.GeneratedRules.Count = 0)
+  then Exit;
 
   S.Add('');
   S.Add('[CONTROLS]');
 
+  // User rules, skipping any with a reserved generated name
+  HasUserRules := False;
   I := 0;
   while I < Project.ControlRules.Count do
   begin
-      Line := Trim(Project.ControlRules[I]);
-
-      // Skip rules with reserved generated names - rebuilt below
-      if UIntermitDisplay.IsIntermitRuleID(UIntermitDisplay.GetRuleID(Line)) then
-      begin
-          I := UIntermitDisplay.RuleBlockEnd(Project.ControlRules, I);
-      end
-      else
-      begin
-        S.Add(Project.ControlRules[I]);
-        Inc(I);
-      end;
+    if UIntermitDisplay.IsIntermitRuleID(
+         UIntermitDisplay.GetRuleID(Trim(Project.ControlRules[I])))
+    then I := UIntermitDisplay.RuleBlockEnd(Project.ControlRules, I)
+    else
+    begin
+      S.Add(Project.ControlRules[I]);
+      HasUserRules := True;
+      Inc(I);
+    end;
   end;
 
-
-  if HasIntermitStor then
+  // Generated rules
+  if Project.GeneratedRules.Count > 0 then
   begin
-    AutoRules := BuildOutletControlRule(Project.Lists[JUNCTION]);
-    try
-      if AutoRules.Count > 0 then
-        S.AddStrings(AutoRules);
-    finally
-      AutoRules.Free;
-    end;
-
-    FloatValveRules := BuildFloatValveControlRule(Project.Lists[JUNCTION]);
-    try
-      if FloatValveRules.Count > 0 then
-        S.Add('');
-        S.AddStrings(FloatValveRules);
-    finally
-      FloatValveRules.Free;
-    end;
+    if HasUserRules then S.Add('');
+    S.AddStrings(Project.GeneratedRules);
   end;
 end;
-
-
 
 
 procedure ExportReport(S: TStringlist);

@@ -1710,6 +1710,15 @@ begin
   try
     if Index >= 0 then StartRule := Project.Lists[CONTROL].Strings[Index]
     else StartRule := '';
+
+    // Rules generated from intermittent-supply junctions are listed after
+    // the user's rules and open read-only (rebuilt first, in case junction
+    // data changed without a sync, e.g. a time series was renamed)
+    if (Index >= 0) and UIntermitDisplay.IsIntermitRuleID(StartRule) then
+    begin
+      UIntermitDisplay.BuildGeneratedRules(Project.GeneratedRules);
+      ShowGeneratedRules;
+    end;
     if ShowModal = mrOK then
     begin
       if Modified then MainForm.SetChangeFlags;

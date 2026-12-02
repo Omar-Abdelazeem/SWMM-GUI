@@ -39,6 +39,7 @@ type
     { Public declarations }
     StartRule: String;
     Modified: Boolean;
+    procedure ShowGeneratedRules;
   end;
 
 //var
@@ -64,14 +65,21 @@ procedure TControlsForm.FormShow(Sender: TObject);
 //-----------------------------------------------------------------------------
 var
   I: Integer;
+  S: String;
 begin
   if Length(StartRule) > 0 then
   begin
-    I:= Pos(StartRule, Memo1.Text);
+    // Match the whole 'RULE <name>' line, so R1 is not found inside R10;
+    // fall back to the first occurrence of the name
+    S := Memo1.Text + sLineBreak;
+    I := Pos('RULE ' + StartRule + sLineBreak, S);
+    if I > 0 then Inc(I, Length('RULE '))
+    else I := Pos(StartRule, S);
     if I > 0 then begin
       Memo1.SelStart := I - 1;
       Memo1.SelLength := Length(StartRule);
       Memo1.SetFocus;
+      Memo1.Perform(EM_SCROLLCARET, 0, 0);   // bring the rule into view
     end;
   end;
 end;
@@ -96,6 +104,26 @@ begin
     end;
 
   end;
+end;
+
+procedure TControlsForm.ShowGeneratedRules;
+//-----------------------------------------------------------------------------
+//  Shows the rules generated from intermittent-supply junctions instead of
+//  the user's rules, read-only (they are rebuilt from the junctions' data).
+//-----------------------------------------------------------------------------
+begin
+  Memo1.Lines.Assign(Project.GeneratedRules);
+  Memo1.ReadOnly := True;
+  Memo1.WantReturns := False;   // let Enter/Esc reach the Close button
+  Memo1.Color := clBtnFace;
+  Memo1.Font.Color := clBtnText;
+  Caption := 'Generated Control Rules (read-only)';
+  StatusBar1.Panels[0].Text := ' Generated from Intermittent Supply ' +
+    'junctions. Edit those junctions to change them.';
+  BtnOK.Visible := False;
+  BtnOK.Default := False;
+  BtnCancel.Caption := 'Close';
+  BtnCancel.Default := True;
 end;
 
 procedure TControlsForm.BtnHelpClick(Sender: TObject);

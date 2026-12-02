@@ -40,6 +40,7 @@ function IsIntermitGeneratedID(const ID: String): Boolean;
 
 procedure SyncIntermitObjects;
 function  SyncIntermitJunction(N: TNode): Boolean;
+procedure BuildGeneratedRules(Rules: TStrings);
 procedure RefreshIntermitAfterJunctionEdit(N: TNode);
 procedure RefreshIntermitAfterNetworkEdit;
 
@@ -818,6 +819,88 @@ begin
 end;
 
 // ---------------------------------------------------------------------------
+// Builds the control rules generated from the intermittent junctions into
+// Rules: one rule applying each junction's consumption pattern to its
+// consumption outlet, then a float-valve rule for each junction whose tank
+// is taller than its float valve. Uses the same qualifying test as the
+// generated objects, so the rules only name objects that exist.
+// ---------------------------------------------------------------------------
+procedure BuildGeneratedRules(Rules: TStrings);
+var
+  I: Integer;
+  N: TNode;
+  JuncID, StorageID, OutfallID, LkOutfallID, WOutletID, LOutletID,
+  COutletID, RatingCurveID, ControlCurveID, Pattern: String;
+  HTank, HFloat: Single;
+  Patterns, Valves: TStringList;
+begin
+  Rules.Clear;
+  Patterns := TStringList.Create;
+  Valves   := TStringList.Create;
+  try
+    with Project.Lists[JUNCTION] do
+      for I := 0 to Count - 1 do
+      begin
+        N := TNode(Objects[I]);
+        if not JunctionIsIntermittent(N) then Continue;
+
+        JuncID := String(N.ID);
+        BuildIntermitIDs(JuncID, StorageID, OutfallID, LkOutfallID,
+          WOutletID, LOutletID, COutletID);
+        BuildIntermitCurveIDs(JuncID, RatingCurveID, ControlCurveID);
+
+        // Consumption pattern (one rule for all junctions)
+        Pattern := Trim(N.Data[JUNCTION_CONSUMPTION_PATTERN]);
+        if Pattern <> '' then
+        begin
+          if Patterns.Count = 0 then
+          begin
+            Patterns.Add('RULE ' + PATTERN_RULE_ID);
+            Patterns.Add('IF SIMULATION TIME > 0');
+            Patterns.Add('THEN OUTLET ' + COutletID +
+              ' SETTING = TIMESERIES ' + Pattern);
+          end
+          else Patterns.Add('AND OUTLET ' + COutletID +
+              ' SETTING = TIMESERIES ' + Pattern);
+        end;
+
+        // Float valve (same test as the control curve in SyncJunctionCurves)
+        HTank := 0;
+        Uutils.GetSingle(N.Data[JUNCTION_INTERMIT_STOR_HT_INDEX], HTank);
+        HFloat := DEFAULT_FLOAT_VALVE_HT;
+        Uutils.GetSingle(N.Data[JUNCTION_INTERMIT_FLOAT_VALVE_HT_INDEX], HFloat);
+        if HTank > HFloat then
+        begin
+          if Valves.Count > 0 then Valves.Add('');
+          Valves.Add('RULE ' + BuildFloatValveRuleID(JuncID));
+          Valves.Add('IF NODE ' + StorageID + ' DEPTH >= ' +
+            Format('%.4g', [HFloat]));
+          Valves.Add('THEN OUTLET ' + WOutletID + ' SETTING = CURVE ' +
+            ControlCurveID);
+        end;
+      end;
+
+    Rules.AddStrings(Patterns);
+    if (Patterns.Count > 0) and (Valves.Count > 0) then Rules.Add('');
+    Rules.AddStrings(Valves);
+  finally
+    Patterns.Free;
+    Valves.Free;
+  end;
+end;
+
+// ---------------------------------------------------------------------------
+// Rebuilds Project.GeneratedRules and the Controls list in the Browser.
+// ---------------------------------------------------------------------------
+procedure UpdateGeneratedRules;
+begin
+  BuildGeneratedRules(Project.GeneratedRules);
+  Project.GetControlRuleNames;
+  if Uglobals.CurrentList = CONTROL then
+    Ubrowser.BrowserUpdate(CONTROL, Project.CurrentItem[CONTROL]);
+end;
+
+// ---------------------------------------------------------------------------
 // Regenerates the in-memory storage/outfall/outlet network for every
 // junction currently flagged as an intermittent demand node, and removes
 // any previously-generated objects that no longer apply. Safe to call
@@ -863,6 +946,7 @@ begin
     PruneSynthetic(OUTFALL, WantedOutfall);
     PruneCurves(RATINGCURVE,  WantedCurves);
     PruneCurves(CONTROLCURVE, WantedCurves);
+    UpdateGeneratedRules;
 
     // The Browser's item list only re-reads its count in BrowserUpdate, so
     // refresh it if it is showing curves that may have just been added or
@@ -946,6 +1030,10 @@ begin
     if DropIfUnwanted(OUTFALL, LkOutfallID,    Wanted) then Result := True;
     if DropIfUnwanted(RATINGCURVE,  RatingCurveID,  Wanted) then Result := True;
     if DropIfUnwanted(CONTROLCURVE, ControlCurveID, Wanted) then Result := True;
+
+    // The pattern rule covers all junctions, so rebuild the rules as a whole
+    // (cheap: no lookups, one pass over the junctions)
+    UpdateGeneratedRules;
   finally
     Wanted.Free;
   end;
