@@ -310,6 +310,7 @@ type
     procedure BeginResizing(Sender: TObject);
 
     procedure ChangeHiliteObject(const ObjType, Index: Integer);
+    procedure ClearHiliteIfDeleted(const ObjType: Integer);
     procedure ClearMap;
     procedure CopyTo;
     procedure CopyToMetafile(const Fname: String);
@@ -2810,6 +2811,18 @@ begin
                          (SelectedSubcatch <> nil) or (SelectedNode <> nil);
   HiliteOff;
   HiliteOn;
+end;
+
+
+procedure TMapForm.ClearHiliteIfDeleted(const ObjType: Integer);
+//-----------------------------------------------------------------------------
+// Removes the map highlight if it points at an object of type ObjType that
+// no longer exists (e.g. after generated objects were deleted).
+//-----------------------------------------------------------------------------
+begin
+  if (HiliteObject = ObjType)
+  and (HiliteIndex >= Project.Lists[ObjType].Count)
+  then ChangeHiliteObject(-1, -1);
 end;
 
 

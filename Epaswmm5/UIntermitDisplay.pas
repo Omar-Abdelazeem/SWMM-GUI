@@ -799,8 +799,7 @@ begin
   if Project.CurrentItem[ObjType] >= Count then
     Project.CurrentItem[ObjType] := Count - 1;
   if Count = 0 then Project.HasItems[ObjType] := False;
-  if Assigned(MapForm) and (MapForm.HiliteObject = ObjType)
-  and (MapForm.HiliteIndex >= Count) then MapForm.ChangeHiliteObject(-1, -1);
+  if Assigned(MapForm) then MapForm.ClearHiliteIfDeleted(ObjType);
 end;
 
 // ---------------------------------------------------------------------------
