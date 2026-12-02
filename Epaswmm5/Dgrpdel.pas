@@ -54,7 +54,7 @@ implementation
 
 {$R *.dfm}
 
-uses Fmain, Fmap, Ubrowser;
+uses Fmain, Fmap, Ubrowser, UIntermitDisplay;
 
 procedure TGroupDeleteForm.OkBtnClick(Sender: TObject);
 //-----------------------------------------------------------------------------
@@ -83,6 +83,9 @@ begin
     // Update browser item list box and map
     if NumDeletions > 0 then with MainForm do
     begin
+      // Remove deleted junctions' generated intermittent-supply objects
+      // (the map is redrawn below)
+      if NodeCheckBox.Checked then UIntermitDisplay.SyncIntermitObjects;
       SetChangeFlags;
       ItemListBox.Count := Project.Lists[CurrentList].Count;
       ItemListBox.Refresh;

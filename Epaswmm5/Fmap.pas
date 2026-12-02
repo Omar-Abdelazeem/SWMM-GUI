@@ -364,7 +364,8 @@ implementation
 
 uses
   Fmain, Fovmap, Dcopy, Dmapdim, Dlabel, Dmap,
-  Ubrowser, Uedit, Uoutput, Uupdate, Uclipbrd, Uinlet, Dfind;
+  Ubrowser, Uedit, Uoutput, Uupdate, Uclipbrd, Uinlet, Dfind,
+  UIntermitDisplay;
 
 const
   MAXZOOMRATIO = 1000000;    //Max. zoom-in ratio
@@ -2047,6 +2048,11 @@ begin
       Uupdate.UpdateObjectLength(HiliteObject, HiliteIndex);
       MainForm.SetChangeFlags;
     end;
+
+    // Move a dragged intermittent junction's generated objects with it
+    if (HiliteObject = JUNCTION) and not Vertexing then
+      UIntermitDisplay.RefreshIntermitAfterJunctionEdit(
+        Project.GetNode(JUNCTION, HiliteIndex));
     HiliteOn;
 
     // Display new information in the Property Editor

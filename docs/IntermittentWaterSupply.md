@@ -324,6 +324,30 @@ coordinates (a small "V" beside the junction, sized and aimed from its
 neighbours and links — see §8.5). It also removes any previously generated objects that no
 longer apply (junction deleted, renamed, or no longer intermittent).
 
+**When it runs.** The full sync runs on open, before every save/run, and when
+View ▸ Intermittent Nodes is turned on. Editing also updates the generated
+objects straight away, without a save:
+
+| Action | Update |
+|---|---|
+| Change a junction property in the Property Editor (including X/Y) | `SyncIntermitJunction` rebuilds (or removes) only that junction's objects and curves |
+| Drag a junction on the map (on mouse release) | same, for the dragged junction |
+| Rename a junction, delete one, or group-delete nodes | full `SyncIntermitObjects` (also removes objects left under the old name) |
+
+The map is redrawn afterwards if View ▸ Intermittent Nodes is on (edits,
+drags, renames and deletes go through `RefreshIntermitAfterJunctionEdit` /
+`RefreshIntermitAfterNetworkEdit`; group-delete redraws the map itself).
+The single-junction update is cheap (a few name lookups plus the layout
+of one junction, milliseconds even on a large network; the map redraw
+usually costs more), so it runs after every edit. A junction whose ID is
+longer than 12 characters uses the full sync instead, because the
+generated names keep only the start of the ID, so two such junctions can
+share generated objects. The full sync looks up every junction's objects
+by name, so it can take noticeably longer on a large network with many
+intermittent junctions; it is kept for saving, opening and one-off actions.
+Its "still wanted" name lists are sorted, which speeds up the clean-up
+step.
+
 Because these are now ordinary project objects:
 
 - `Uexport.ExportStorage` / `ExportOutfalls` / `ExportOutlets` write them out
@@ -350,6 +374,7 @@ Because these are now ordinary project objects:
   without requiring a fresh run.
 - When the user turns on **View ▸ Intermittent Nodes**, so the display is
   refreshed on demand.
+- After a junction is renamed or deleted, or nodes are group-deleted (§8.2).
 
 Nothing changed about how projects are saved or reopened: `Uimport.pas` still
 skips reading these objects back in by name (§7), so a saved `.inp` round-trips
@@ -386,8 +411,8 @@ end;
 Since the junction's properties are the real source of truth and the
 generated network is just their "compiled" form (§8.2), a user editing or
 deleting a generated object directly would be misleading — any such change
-would simply be overwritten (or recreated) the next time `SyncIntermitObjects`
-runs. To make that clear instead of surprising, two guards were added:
+would simply be overwritten (or recreated) the next time they are synced
+(§8.2). To make that clear instead of surprising, two guards were added:
 
 - **Property Editor**: `PropEdit.TPropEdit` gained a `ReadOnlyOverride`
   property that forces every row read-only (visually and behaviorally)
@@ -452,9 +477,11 @@ direction varies):
   opening are the constants `LAYOUT_NEIGHBOUR_FRACTION` and
   `LAYOUT_HALF_ANGLE`.
 
-The layout is recomputed whenever `SyncIntermitObjects` runs (on open,
-save/run, and when View ▸ Intermittent Nodes is turned on), so after adding
-a pipe or moving a node it can be briefly out of date.
+A junction's layout is recomputed when it is edited or dragged, and every
+junction's on open, save/run, and when View ▸ Intermittent Nodes is turned
+on (see §8.2). The layout also depends on neighbouring nodes and pipes, so
+after adding a pipe or moving a *neighbouring* node a cluster can be briefly
+out of date until the next save.
 
 If the junction itself has no coordinates yet, its generated objects are
 left unplaced too (consistent with how any other node with missing
@@ -504,11 +531,12 @@ while just browsing the network.
 | `Uedit.pas` | Fills the Consumption Pattern drop-down with the project's time series when a junction is selected. |
 | `Uupdate.pas` | Updates junction Consumption Patterns when a time series is renamed. |
 | `Dcurve.pas` / `GridEdit.pas` | `SetReadOnly` / `ReadOnly`: view-only Curve Editor for the generated curves; the editor rejects reserved `_DEMAND_` / `_CTRL_` names for user curves. |
-| `UIntermitDisplay.pas` | Canonical ID builders and reserved name prefixes for generated objects, curves and rules; qualifying predicate; `SyncIntermitObjects` (object materialization/pruning, map layout via `LocalSpacing` / `OpenDirection`); `RemoveImportedIntermitItems` (drops generated and legacy curves/rules after a file is read). |
+| `UIntermitDisplay.pas` | Canonical ID builders and reserved name prefixes for generated objects, curves and rules; qualifying predicate; `SyncIntermitObjects` (object materialization/pruning, map layout via `LocalSpacing` / `OpenDirection`); `SyncIntermitJunction` and the `RefreshIntermitAfter...` helpers (live update after edits); `RemoveImportedIntermitItems` (drops generated and legacy curves/rules after a file is read). |
 | `Uexport.pas` | Writes the `.inp` file; calls `SyncIntermitObjects` (which now also builds the consumption rating and float-valve control curves, written by the normal `ExportCurves`); builds the control rules; persists the custom round-trip `[INTERMIT_STORAGE]` section. |
 | `Uimport.pas` | Skips re-reading generated objects and curves by name prefix; calls `RemoveImportedIntermitItems` after reading; reads back the custom `[INTERMIT_STORAGE]` section into the junction's properties. |
 | `Umap.pas` | Draws the generated objects like any other node/link; hides them when the View option is off; retired `DrawIntermitStorOverlay`. |
 | `Fmain.pas` | Hooks `SyncIntermitObjects` into project-open and the **View ▸ Intermittent Nodes** toggle. |
+| `Uvalidate.pas` / `Fmap.pas` / `Ubrowser.pas` / `Dgrpdel.pas` | Live update after a junction is edited, dragged, renamed or deleted (§8.2); `Ubrowser` also refuses to delete generated objects and curves. |
 
 ---
 
@@ -537,9 +565,10 @@ while just browsing the network.
   counts, and any other UI that walks `Project.Lists` — only the **map
   drawing** currently respects the View ▸ Intermittent Nodes toggle. Hiding
   them from the browser tree and other pickers as well would be a follow-up.
-- Their map position is only recomputed when `SyncIntermitObjects` runs (on
-  open, save/run, or toggling the View option) — dragging the junction on the
-  map doesn't instantly drag its generated objects along with it.
+- Dragging a junction moves its generated objects only when the mouse is
+  released, not while dragging. Moving a junction by dragging it from the
+  Browser onto the map, pasting junction properties, or editing a
+  neighbouring node or pipe does not update them until the next save/run.
 - The "skip the tank entirely for a junction with no tank size" mode described
   in `Guide_Intermittent_Nodes.pdf` (explicitly called out there as lowest
   priority / not required for a first version) is still not implemented:
@@ -552,11 +581,8 @@ while just browsing the network.
 - The generated control rules are written as text at export time and are
   not shown anywhere in the GUI; they can only be seen in the saved `.inp`
   file. A read-only view of them is planned.
-- Like the generated nodes, the generated curves are only rebuilt when
-  `SyncIntermitObjects` runs (on open, save/run, or toggling the View
-  option), so after editing a junction the curve editor shows the old values
-  until then. The generated rating curves also appear in the Curve drop-down
-  of user-created outlets.
+- The generated rating curves also appear in the Curve drop-down of
+  user-created outlets.
 - Projects saved by v0.4.0-alpha or earlier with a blank Consumption Pattern
   load with shifted values: the pattern takes the old Leakage Coefficient,
   the Leakage Coefficient takes the old Leakage Exponent, the Leakage Exponent

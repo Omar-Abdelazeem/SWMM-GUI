@@ -39,11 +39,14 @@ function JunctionIsIntermittent(N: TNode): Boolean;
 function IsIntermitGeneratedID(const ID: String): Boolean;
 
 procedure SyncIntermitObjects;
+function  SyncIntermitJunction(N: TNode): Boolean;
+procedure RefreshIntermitAfterJunctionEdit(N: TNode);
+procedure RefreshIntermitAfterNetworkEdit;
 
 implementation
 
 uses
-  StrUtils, Uvertex, Ubrowser;
+  StrUtils, Uvertex, Ubrowser, Fmap;
 
 // ---------------------------------------------------------------------------
 // ID builder
@@ -779,27 +782,40 @@ begin
 end;
 
 // ---------------------------------------------------------------------------
+// Deletes the generated node or link at Index in the ObjType list, keeping
+// the Browser's current item and the map highlight inside the list.
+// ---------------------------------------------------------------------------
+procedure DeleteSynthetic(const ObjType, Index: Integer);
+var
+  Obj  : TObject;
+  Count: Integer;
+begin
+  Obj := Project.Lists[ObjType].Objects[Index];
+  Project.Lists[ObjType].Delete(Index);
+  if Project.IsLink(ObjType) then TLink(Obj).Free
+  else TNode(Obj).Free;
+
+  Count := Project.Lists[ObjType].Count;
+  if Project.CurrentItem[ObjType] >= Count then
+    Project.CurrentItem[ObjType] := Count - 1;
+  if Count = 0 then Project.HasItems[ObjType] := False;
+  if Assigned(MapForm) and (MapForm.HiliteObject = ObjType)
+  and (MapForm.HiliteIndex >= Count) then MapForm.ChangeHiliteObject(-1, -1);
+end;
+
+// ---------------------------------------------------------------------------
 // Removes any synthetic (auto-generated) object of type ObjType whose ID is
 // not in the Wanted list - i.e., objects left over from a junction that was
 // deleted, renamed, or had its intermittent settings turned off.
 // ---------------------------------------------------------------------------
 procedure PruneSynthetic(const ObjType: Integer; Wanted: TStringList);
 var
-  I  : Integer;
-  ID : String;
-  Obj: TObject;
+  I: Integer;
 begin
   with Project.Lists[ObjType] do
     for I := Count - 1 downto 0 do
-    begin
-      ID := Strings[I];
-      if not IsIntermitGeneratedID(ID) then Continue;
-      if Wanted.IndexOf(ID) >= 0 then Continue;
-      Obj := Objects[I];
-      Delete(I);
-      if Project.IsLink(ObjType) then TLink(Obj).Free
-      else TNode(Obj).Free;
-    end;
+      if IsIntermitGeneratedID(Strings[I]) and (Wanted.IndexOf(Strings[I]) < 0)
+      then DeleteSynthetic(ObjType, I);
 end;
 
 // ---------------------------------------------------------------------------
@@ -825,6 +841,11 @@ begin
   WantedOutfall := TStringList.Create;
   WantedOutlet  := TStringList.Create;
   WantedCurves  := TStringList.Create;
+  // Sorted so the prune steps below look names up by binary search
+  WantedStorage.Sorted := True;
+  WantedOutfall.Sorted := True;
+  WantedOutlet.Sorted  := True;
+  WantedCurves.Sorted  := True;
   try
     with Project.Lists[JUNCTION] do
       for I := 0 to Count - 1 do
@@ -856,6 +877,101 @@ begin
     WantedOutlet.Free;
     WantedCurves.Free;
   end;
+end;
+
+// ---------------------------------------------------------------------------
+// Deletes the generated item with the given ID from the ObjType list unless
+// it is in Wanted. Returns True if something was deleted.
+// ---------------------------------------------------------------------------
+function DropIfUnwanted(const ObjType: Integer; const ID: String;
+  Wanted: TStringList): Boolean;
+var
+  Idx: Integer;
+begin
+  Result := False;
+  if Wanted.IndexOf(ID) >= 0 then Exit;
+  Idx := Project.Lists[ObjType].IndexOf(ID);
+  if Idx < 0 then Exit;
+  if Project.IsCurve(ObjType) then Project.DeleteItemOnly(ObjType, Idx)
+  else DeleteSynthetic(ObjType, Idx);
+  Result := True;
+end;
+
+// ---------------------------------------------------------------------------
+// Rebuilds (or removes) the generated objects and curves of one junction
+// only - a cheap alternative to SyncIntermitObjects after editing a single
+// junction. Neighbouring junctions' layouts are refreshed by the next full
+// sync. Returns True if the junction has, or just lost, generated objects.
+// ---------------------------------------------------------------------------
+function SyncIntermitJunction(N: TNode): Boolean;
+var
+  Wanted: TStringList;
+  JuncID, StorageID, OutfallID, LkOutfallID,
+  WOutletID, LOutletID, COutletID,
+  RatingCurveID, ControlCurveID: String;
+begin
+  Result := False;
+  if (Project = nil) or (N = nil) then Exit;
+
+  // Long junction IDs are truncated when building the generated IDs, so
+  // two such junctions can share generated objects: dropping one junction's
+  // objects here could delete the other's. Use the full sync for them.
+  if Length(String(N.ID)) > 12 then
+  begin
+    SyncIntermitObjects;
+    Result := True;
+    Exit;
+  end;
+
+  // One list is enough here: the IDs of different kinds never clash
+  Wanted := TStringList.Create;
+  try
+    if JunctionIsIntermittent(N) then
+    begin
+      SyncOneJunction(N, GetIntermitSpacing, Wanted, Wanted, Wanted);
+      SyncJunctionCurves(N, Wanted);
+      Result := True;
+    end;
+
+    JuncID := String(N.ID);
+    BuildIntermitIDs(JuncID, StorageID, OutfallID, LkOutfallID,
+      WOutletID, LOutletID, COutletID);
+    BuildIntermitCurveIDs(JuncID, RatingCurveID, ControlCurveID);
+
+    // Links before their end nodes
+    if DropIfUnwanted(OUTLET,  WOutletID,      Wanted) then Result := True;
+    if DropIfUnwanted(OUTLET,  LOutletID,      Wanted) then Result := True;
+    if DropIfUnwanted(OUTLET,  COutletID,      Wanted) then Result := True;
+    if DropIfUnwanted(STORAGE, StorageID,      Wanted) then Result := True;
+    if DropIfUnwanted(OUTFALL, OutfallID,      Wanted) then Result := True;
+    if DropIfUnwanted(OUTFALL, LkOutfallID,    Wanted) then Result := True;
+    if DropIfUnwanted(RATINGCURVE,  RatingCurveID,  Wanted) then Result := True;
+    if DropIfUnwanted(CONTROLCURVE, ControlCurveID, Wanted) then Result := True;
+  finally
+    Wanted.Free;
+  end;
+end;
+
+// ---------------------------------------------------------------------------
+// Called after a junction's properties or position change: updates its
+// generated objects at once and redraws the map if they are shown.
+// ---------------------------------------------------------------------------
+procedure RefreshIntermitAfterJunctionEdit(N: TNode);
+begin
+  if SyncIntermitJunction(N) and Uglobals.ShowIntermitStorNodes
+  and Assigned(MapForm) then MapForm.RedrawMap;
+end;
+
+// ---------------------------------------------------------------------------
+// Called after a junction is renamed or deleted (one-off actions): runs the
+// full sync, which also removes objects left under the old name, and
+// redraws the map if the generated objects are shown.
+// ---------------------------------------------------------------------------
+procedure RefreshIntermitAfterNetworkEdit;
+begin
+  SyncIntermitObjects;
+  if Uglobals.ShowIntermitStorNodes and Assigned(MapForm) then
+    MapForm.RedrawMap;
 end;
 
 end.

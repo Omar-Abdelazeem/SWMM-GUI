@@ -22,7 +22,7 @@ function  ValidateEditor(I: Integer; var S: String; var E: String): Boolean;
 implementation
 
 uses
-  Fmain, Fmap, Fproped, Uupdate, Dreporting;
+  Fmain, Fmap, Fproped, Uupdate, Dreporting, UIntermitDisplay;
 
 const
   MSG_DUPLICATE_ID = 'ID name is blank or already in use.';
@@ -349,6 +349,15 @@ begin
       Uupdate.UpdateNodeColor(EditorObject, EditorIndex, I);
     end
     else Result := False;
+  end;
+
+  // Keep an intermittent junction's generated objects in step with its
+  // edited properties (a rename also needs the old-named ones removed)
+  if Result and (EditorObject = JUNCTION) then
+  begin
+    if I = ID_INDEX
+    then UIntermitDisplay.RefreshIntermitAfterNetworkEdit
+    else UIntermitDisplay.RefreshIntermitAfterJunctionEdit(N);
   end;
 end;
 
